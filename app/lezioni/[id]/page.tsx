@@ -7,6 +7,7 @@ import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import QuizPlayer, { QuizListLezione } from "../../components/quiz/QuizPlayer";
 import { FullPageSpinner } from "../../components/Spinner";
+import { scanHtmlForLinks } from "../../lib/lezioni/linkSuggestions";
 
 const MATERIE = [
   "Matematica","Fisica","Chimica","Biologia","Informatica",
@@ -165,40 +166,6 @@ async function convertFileToHtml(file) {
   if (ext === 'json') return buildJsonHtml(text, file.name);
   if (ext === 'ipynb') return buildIpynbHtml(text);
   return text; // html, htm e qualsiasi altro formato testuale
-}
-
-// ── Utility: scansiona HTML per titoli di altri argomenti ─────────────────────
-const ARTICLES_RE = /^(la |il |lo |le |i |gli |un |una |l'|l'|delle |degli |dei |del |della |dello )/i;
-
-function scanHtmlForLinks(html, allArgomenti, currentId) {
-  if (!html || !allArgomenti?.length) return [];
-  // Estrai testo puro
-  const div = document.createElement("div");
-  div.innerHTML = html;
-  const plainText = div.innerText || div.textContent || "";
-  const lowerText = plainText.toLowerCase();
-
-  const results = [];
-  for (const arg of allArgomenti) {
-    if (arg.id === Number(currentId)) continue;
-
-    const candidates = [];
-    const full = arg.titolo.trim();
-    if (full.length >= 3) candidates.push(full);
-    const short = full.replace(ARTICLES_RE, "").trim();
-    if (short !== full && short.length >= 3) candidates.push(short);
-
-    for (const term of candidates) {
-      const idx = lowerText.indexOf(term.toLowerCase());
-      if (idx !== -1) {
-        // Recupera il testo originale con la capitalizzazione originale
-        const originalTerm = plainText.slice(idx, idx + term.length);
-        results.push({ term: originalTerm, argomento: arg, approved: true });
-        break; // una sola corrispondenza per argomento
-      }
-    }
-  }
-  return results;
 }
 
 // ── Utility: inserisce link alla prima occorrenza in ogni text node ───────────
@@ -553,10 +520,13 @@ function LezioneDetailPageInner() {
       setLoadingArgs(true);
       try {
         const r = await fetch("/api/lezioni", { credentials: "include" });
-        args = r.ok ? await r.json() : [];
+        if (!r.ok) throw new Error("Impossibile caricare l'elenco delle lezioni.");
+        args = await r.json();
+        if (!Array.isArray(args)) throw new Error("La risposta del server non contiene un elenco valido.");
         setAllArgomenti(args);
-      } catch {
-        args = [];
+      } catch (e) {
+        alert(e.message || "Errore durante il caricamento delle lezioni.");
+        return;
       } finally {
         setLoadingArgs(false);
       }
