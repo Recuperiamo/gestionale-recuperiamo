@@ -359,6 +359,9 @@ export default function ProfiloPage() {
   const [noteLoading, setNoteLoading] = useState(true);
   const [modal, setModal] = useState(null); // null | { nota: null | <obj> }
   const [showNuovaLezione, setShowNuovaLezione] = useState(false);
+  const [quizDaCorreggere, setQuizDaCorreggere] = useState([]);
+  const [quizNotificationLoading, setQuizNotificationLoading] = useState(false);
+  const [quizNotificationError, setQuizNotificationError] = useState(null);
 
   const isAdmin = ["admin", "operatore"].includes(session?.user?.role);
 
@@ -381,6 +384,44 @@ export default function ProfiloPage() {
         .then(data => setClienti(Array.isArray(data) ? data : []))
         .catch(() => {});
     }
+  }, [session, isAdmin]);
+
+  useEffect(() => {
+    if (!session || !isAdmin) return;
+
+    let active = true;
+    let requestInFlight = false;
+    setQuizNotificationLoading(true);
+
+    async function loadQuizDaCorreggere() {
+      if (requestInFlight) return;
+      requestInFlight = true;
+      try {
+        const res = await fetch("/api/quiz/tentativi-da-correggere", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("Impossibile caricare i quiz in attesa di correzione.");
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("Risposta non valida per i quiz da correggere.");
+        if (active) {
+          setQuizDaCorreggere(data);
+          setQuizNotificationError(null);
+        }
+      } catch (e) {
+        if (active) setQuizNotificationError(e.message);
+      } finally {
+        requestInFlight = false;
+        if (active) setQuizNotificationLoading(false);
+      }
+    }
+
+    loadQuizDaCorreggere();
+    const timer = window.setInterval(loadQuizDaCorreggere, 20000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [session, isAdmin]);
 
   function handleSave(nuove, editing) {
@@ -455,6 +496,45 @@ export default function ProfiloPage() {
               }}>{label}</Link>
             ))}
           </div>
+        )}
+
+        {isAdmin && (
+          <section style={{ marginBottom: 32, padding: 18, background: "#fffaf0", border: "1px solid #f3d9a8", borderRadius: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: "#854d0e" }}>🔔 Quiz da correggere</h2>
+              <span style={{ background: quizDaCorreggere.length ? "#dc2626" : "#cbd5e1", color: "#fff", borderRadius: 20, minWidth: 26, padding: "4px 9px", textAlign: "center", fontSize: 12, fontWeight: 700 }}>
+                {quizDaCorreggere.length}
+              </span>
+            </div>
+
+            {quizNotificationError && (
+              <div style={{ color: "#b91c1c", fontSize: 13, marginBottom: 10 }}>{quizNotificationError}</div>
+            )}
+            {quizNotificationLoading ? (
+              <div style={{ color: "#94a3b8", textAlign: "center", padding: 16 }}>Controllo le consegne...</div>
+            ) : quizDaCorreggere.length === 0 ? (
+              <div style={{ color: "#64748b", textAlign: "center", padding: 16, fontSize: 13 }}>Nessun test in attesa di correzione.</div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 320, overflowY: "auto" }}>
+                {quizDaCorreggere.map(tentativo => {
+                  const nomeStudente = [tentativo.cliente.nome, tentativo.cliente.cognome].filter(Boolean).join(" ") || tentativo.cliente.nomeReferente;
+                  return (
+                    <Link
+                      key={tentativo.id}
+                      href={`/quiz?quizId=${tentativo.quizId}`}
+                      style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 12px", background: "#fff", border: "1px solid #f3d9a8", borderRadius: 9, color: "#713f12", textDecoration: "none" }}>
+                      <span>
+                        <strong>{nomeStudente || `Studente ${tentativo.cliente.id}`}</strong>
+                        <span style={{ display: "block", marginTop: 2, fontSize: 12 }}>{tentativo.quiz.titolo} · Consegnato {fmtDt(tentativo.completatoAt)}</span>
+                      </span>
+                      <span style={{ fontSize: 12, fontWeight: 700 }}>Apri correzione →</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+            <div style={{ marginTop: 8, color: "#a16207", fontSize: 11 }}>Aggiornato automaticamente ogni 20 secondi.</div>
+          </section>
         )}
 
         {/* ── NOTE ── */}

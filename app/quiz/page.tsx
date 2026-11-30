@@ -2,7 +2,7 @@
 "use client";
 import { useState, useEffect, Suspense } from "react";
 import { useSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Navbar from "../components/Navbar";
 import { PageCard, PageAction } from "../components/PageHeader";
 import QuizEditor from "../components/quiz/QuizEditor";
@@ -17,6 +17,9 @@ interface Lezione {
 function QuizPageInner() {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const quizIdParam = Number(searchParams?.get("quizId"));
+  const initialQuizId = Number.isInteger(quizIdParam) && quizIdParam > 0 ? quizIdParam : undefined;
 
   const [lezioni, setLezioni] = useState<Lezione[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +57,7 @@ function QuizPageInner() {
             subtitle={`${lezioni.length} lezioni disponibili`}
           >
             <div style={{ padding: "clamp(16px,2vw,28px) clamp(20px,2.5vw,36px)" }}>
-              <QuizEditor lezioni={lezioni} onQuizChange={() => {}} />
+              <QuizEditor lezioni={lezioni} initialQuizId={initialQuizId} onQuizChange={() => {}} />
             </div>
           </PageCard>
         </div>

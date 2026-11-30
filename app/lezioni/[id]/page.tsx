@@ -274,6 +274,7 @@ function LezioneDetailPageInner() {
   const id = params?.id;
   const role = session?.user?.role;
   const isAdmin = role === "admin" || role === "operatore";
+  const clienteId = session?.user?.clienteId;
 
   const [lezione, setLezione] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -354,6 +355,25 @@ function LezioneDetailPageInner() {
   const [loadingLinkOptions, setLoadingLinkOptions] = useState(false);
   const [savingLinkedLessons, setSavingLinkedLessons] = useState(false);
   const [linkedLessonsError, setLinkedLessonsError] = useState(null);
+  const [viewHistory, setViewHistory] = useState([]);
+  const [viewHistoryCursor, setViewHistoryCursor] = useState(null);
+  const [viewHistoryHasMore, setViewHistoryHasMore] = useState(false);
+  const [viewHistoryOpen, setViewHistoryOpen] = useState(false);
+  const [viewHistoryLoaded, setViewHistoryLoaded] = useState(false);
+  const [viewHistoryLoading, setViewHistoryLoading] = useState(false);
+  const [viewHistoryError, setViewHistoryError] = useState(null);
+  const viewHistoryRequestGeneration = useRef(0);
+
+  useEffect(() => {
+    viewHistoryRequestGeneration.current += 1;
+    setViewHistory([]);
+    setViewHistoryCursor(null);
+    setViewHistoryHasMore(false);
+    setViewHistoryOpen(false);
+    setViewHistoryLoaded(false);
+    setViewHistoryLoading(false);
+    setViewHistoryError(null);
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -362,6 +382,60 @@ function LezioneDetailPageInner() {
       .then(data => { setLezione(data); setLoading(false); })
       .catch(e => { setError(e.message); setLoading(false); });
   }, [id]);
+
+  useEffect(() => {
+    if (!id || !clienteId || isAdmin) return;
+
+    const url = `/api/lezioni/${id}/visualizzazioni`;
+    let visualizzazioneId = null;
+    let active = true;
+    let pageHidden = false;
+    let closeSent = false;
+
+    function closeView() {
+      if (!visualizzazioneId || closeSent) return;
+      closeSent = true;
+      const payload = JSON.stringify({ evento: "chiusura", visualizzazioneId });
+      const body = new Blob([payload], { type: "application/json" });
+      const queued = typeof navigator.sendBeacon === "function" && navigator.sendBeacon(url, body);
+      if (!queued) {
+        fetch(url, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+          keepalive: true,
+        }).catch(e => console.error("Errore nella registrazione della chiusura lezione", e));
+      }
+    }
+
+    function handlePageHide() {
+      pageHidden = true;
+      closeView();
+    }
+
+    window.addEventListener("pagehide", handlePageHide);
+    fetch(url, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ evento: "apertura" }),
+    })
+      .then(async res => {
+        if (!res.ok) throw new Error("Impossibile registrare l'apertura della lezione.");
+        const data = await res.json();
+        if (!Number.isInteger(data.id)) throw new Error("Risposta non valida durante la registrazione.");
+        visualizzazioneId = data.id;
+        if (!active || pageHidden) closeView();
+      })
+      .catch(e => console.error("Errore nella registrazione della visualizzazione lezione", e));
+
+    return () => {
+      active = false;
+      window.removeEventListener("pagehide", handlePageHide);
+      closeView();
+    };
+  }, [id, clienteId, isAdmin]);
 
   useEffect(() => {
     if (!id) return;
@@ -475,6 +549,34 @@ function LezioneDetailPageInner() {
     } finally {
       setSavingLinkedLessons(false);
     }
+  }
+
+  async function loadViewHistory(cursor = null, append = false) {
+    const requestGeneration = viewHistoryRequestGeneration.current;
+    setViewHistoryLoading(true);
+    setViewHistoryError(null);
+    try {
+      const query = cursor === null ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+      const res = await fetch(`/api/lezioni/${id}/visualizzazioni${query}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Impossibile caricare la cronologia delle visualizzazioni.");
+      const data = await res.json();
+      if (!Array.isArray(data.items)) throw new Error("Risposta non valida dalla cronologia.");
+      if (requestGeneration !== viewHistoryRequestGeneration.current) return;
+      setViewHistory(previous => append ? [...previous, ...data.items] : data.items);
+      setViewHistoryCursor(data.nextCursor);
+      setViewHistoryHasMore(data.nextCursor !== null);
+      setViewHistoryLoaded(true);
+    } catch (e) {
+      if (requestGeneration === viewHistoryRequestGeneration.current) setViewHistoryError(e.message);
+    } finally {
+      if (requestGeneration === viewHistoryRequestGeneration.current) setViewHistoryLoading(false);
+    }
+  }
+
+  function toggleViewHistory() {
+    const opening = !viewHistoryOpen;
+    setViewHistoryOpen(opening);
+    if (opening && !viewHistoryLoaded) loadViewHistory();
   }
 
   const pageStyle = { maxWidth: 1100, margin: "0 auto", padding: "28px 20px", fontFamily: "'Inter','Segoe UI',Arial,sans-serif" };
@@ -629,6 +731,73 @@ function LezioneDetailPageInner() {
                       {savingLinkedLessons ? "Salvataggio..." : "Salva collegamenti"}
                     </button>
                   </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {isAdmin && (
+        <section style={{ background: "#fff", border: "1px solid #dbe4f1", borderRadius: 12, padding: "12px 16px", marginBottom: 24 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <button
+              type="button"
+              onClick={toggleViewHistory}
+              aria-expanded={viewHistoryOpen}
+              style={{ flex: 1, display: "flex", alignItems: "center", gap: 8, background: "transparent", border: "none", padding: 0, textAlign: "left", cursor: "pointer", color: "#20489a", fontSize: 13, fontWeight: 700 }}>
+              <span>{viewHistoryOpen ? "▼" : "▶"}</span>
+              <span>Cronologia visualizzazioni</span>
+              {viewHistory.length > 0 && (
+                <span style={{ background: "#e3eefe", borderRadius: 12, padding: "2px 8px", fontSize: 11 }}>{viewHistory.length}</span>
+              )}
+            </button>
+            {viewHistoryOpen && (
+              <button
+                type="button"
+                onClick={() => loadViewHistory()}
+                disabled={viewHistoryLoading}
+                style={{ background: "#f8faff", border: "1px solid #dbe4f1", borderRadius: 6, padding: "5px 9px", color: "#4268b3", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                Aggiorna
+              </button>
+            )}
+          </div>
+
+          {viewHistoryOpen && (
+            <div style={{ marginTop: 12 }}>
+              <div style={{ color: "#6b7280", fontSize: 11, marginBottom: 8 }}>
+                Orari di apertura e uscita dalla pagina; non attestano la lettura effettiva del contenuto.
+              </div>
+              {viewHistoryError && <div style={{ color: "#c62828", fontSize: 12, marginBottom: 8 }}>{viewHistoryError}</div>}
+              {viewHistoryLoading && viewHistory.length === 0 ? (
+                <div style={{ color: "#6b7280", fontSize: 12, padding: 10 }}>Caricamento cronologia...</div>
+              ) : viewHistory.length === 0 ? (
+                viewHistoryLoaded && <div style={{ color: "#6b7280", fontSize: 12, padding: 10 }}>Nessuna visualizzazione registrata.</div>
+              ) : (
+                <>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 320, overflowY: "auto" }}>
+                    {viewHistory.map(view => {
+                      const nomeStudente = [view.cliente.nome, view.cliente.cognome].filter(Boolean).join(" ") || view.cliente.nomeReferente || `Studente ${view.cliente.id}`;
+                      return (
+                        <div key={view.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "8px 10px", background: "#f8faff", borderRadius: 7, fontSize: 12 }}>
+                          <strong style={{ color: "#20489a" }}>{nomeStudente}</strong>
+                          <span style={{ color: "#475569" }}>Apertura: {new Date(view.apertaAt).toLocaleString("it-IT")}</span>
+                          <span style={{ color: view.chiusaAt ? "#475569" : "#b45309" }}>
+                            Uscita: {view.chiusaAt ? new Date(view.chiusaAt).toLocaleString("it-IT") : "non registrata"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {viewHistoryHasMore && (
+                    <button
+                      type="button"
+                      onClick={() => loadViewHistory(viewHistoryCursor, true)}
+                      disabled={viewHistoryLoading}
+                      style={{ display: "block", margin: "10px auto 0", background: "#f8faff", border: "1px solid #dbe4f1", borderRadius: 7, padding: "6px 12px", color: "#4268b3", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                      {viewHistoryLoading ? "Caricamento..." : "Carica altre"}
+                    </button>
+                  )}
                 </>
               )}
             </div>

@@ -96,6 +96,7 @@ model Client {
   lavagnaV2Abilitata Boolean               @default(false)
   lavagneV2          Lavagna[]
   tentativiQuiz      TentativoQuiz[]
+  visualizzazioniLezione LezioneVisualizzazione[]
   fatture            Fattura[]
 
   @@index([email])
@@ -484,6 +485,7 @@ model Lezione {
   quizzes              QuizLezione[]
   collegamentiA        LezioneCollegamento[] @relation("LezioneCollegamentoA")
   collegamentiB        LezioneCollegamento[] @relation("LezioneCollegamentoB")
+  visualizzazioni      LezioneVisualizzazione[]
 
   @@index([argomentoId])
   @@index([macroArgomentoId])
@@ -514,6 +516,19 @@ model LezioneCollegamento {
 
   @@id([lezioneIdA, lezioneIdB])
   @@index([lezioneIdB])
+}
+
+model LezioneVisualizzazione {
+  id         Int       @id @default(autoincrement())
+  lezioneId  Int
+  clienteId  Int
+  apertaAt   DateTime  @default(now())
+  chiusaAt   DateTime?
+  lezione    Lezione   @relation(fields: [lezioneId], references: [id], onDelete: Cascade)
+  cliente    Client    @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([lezioneId, id])
+  @@index([clienteId])
 }
 
 /// *

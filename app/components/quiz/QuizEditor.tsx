@@ -881,10 +881,12 @@ function parseQuizJson(text: string): { titolo: string; domande: Domanda[] } | s
 export default function QuizEditor({
   lezioni,
   defaultLezioneId,
+  initialQuizId,
   onQuizChange,
 }: {
   lezioni: LezioneRef[];
   defaultLezioneId?: number;
+  initialQuizId?: number;
   onQuizChange?: () => void;
 }) {
   const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
@@ -894,6 +896,7 @@ export default function QuizEditor({
   const [expandedQuiz, setExpandedQuiz] = useState<number | null>(null);
   const [tentativi, setTentativi] = useState<Record<number, Tentativo[]>>({});
   const [loadingTentativi, setLoadingTentativi] = useState<number | null>(null);
+  const initialQuizOpened = useRef<number | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [expandedMaterie, setExpandedMaterie] = useState<Set<string>>(new Set());
 
@@ -937,6 +940,17 @@ export default function QuizEditor({
       setLoadingTentativi(null);
     }
   }
+
+  useEffect(() => {
+    if (
+      !initialQuizId ||
+      loading ||
+      initialQuizOpened.current === initialQuizId ||
+      !quizzes.some(quiz => quiz.id === initialQuizId)
+    ) return;
+    initialQuizOpened.current = initialQuizId;
+    loadTentativi(initialQuizId);
+  }, [initialQuizId, loading, quizzes]);
 
   async function handleDelete(quizId: number) {
     if (!confirm("Eliminare il test e tutti i tentativi associati?")) return;
