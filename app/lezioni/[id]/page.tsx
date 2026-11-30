@@ -7,7 +7,6 @@ import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import QuizPlayer, { QuizListLezione } from "../../components/quiz/QuizPlayer";
 import { FullPageSpinner } from "../../components/Spinner";
-import { scanHtmlForLinks } from "../../lib/lezioni/linkSuggestions";
 
 const MATERIE = [
   "Matematica","Fisica","Chimica","Biologia","Informatica",
@@ -168,56 +167,6 @@ async function convertFileToHtml(file) {
   return text; // html, htm e qualsiasi altro formato testuale
 }
 
-// ── Utility: inserisce link alla prima occorrenza in ogni text node ───────────
-function insertFirstLink(doc, searchText, argId) {
-  const walker = doc.createTreeWalker(
-    doc.body,
-    NodeFilter.SHOW_TEXT,
-    {
-      acceptNode(node) {
-        // Salta nodi dentro <a>
-        let p = node.parentElement;
-        while (p && p !== doc.body) {
-          if (p.tagName === "A") return NodeFilter.FILTER_REJECT;
-          p = p.parentElement;
-        }
-        return NodeFilter.FILTER_ACCEPT;
-      }
-    }
-  );
-  let node;
-  while ((node = walker.nextNode())) {
-    const lower = node.textContent.toLowerCase();
-    const idx = lower.indexOf(searchText.toLowerCase());
-    if (idx !== -1) {
-      const before = node.textContent.slice(0, idx);
-      const match = node.textContent.slice(idx, idx + searchText.length);
-      const after = node.textContent.slice(idx + searchText.length);
-      const a = doc.createElement("a");
-      a.href = "/lezioni/" + argId;
-      a.textContent = match;
-      a.style.cssText = "color:#1cb0f6;font-weight:600;text-decoration:underline;";
-      const parent = node.parentNode;
-      if (before) parent.insertBefore(doc.createTextNode(before), node);
-      parent.insertBefore(a, node);
-      if (after) parent.insertBefore(doc.createTextNode(after), node);
-      parent.removeChild(node);
-      return true;
-    }
-  }
-  return false;
-}
-
-function applyLinksToHtml(htmlString, approvedSuggestions) {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(htmlString, "text/html");
-  for (const s of approvedSuggestions) {
-    if (s.approved) insertFirstLink(doc, s.term, s.argomento.id);
-  }
-  const isFullDoc = /<html/i.test(htmlString);
-  return isFullDoc ? doc.documentElement.outerHTML : doc.body.innerHTML;
-}
-
 // ── Componente upload sezione HTML ────────────────────────────────────────────
 function UploadSection({ label, htmlKey, value, onUploaded }) {
   const fileRef = useRef(null);
@@ -317,60 +266,6 @@ function UploadStrumenti({ value, scaricabile, onUploaded, onToggleScaricabile }
   );
 }
 
-// ── Pannello suggerimenti link ────────────────────────────────────────────────
-function SuggestLinksPanel({ suggestions, setSuggestions, onApply, applying }) {
-  if (!suggestions) return null;
-
-  if (suggestions.length === 0) {
-    return (
-      <div style={{ background: "#f0f7ff", border: "1px solid #c3d9f0", borderRadius: 10, padding: "12px 16px", marginTop: 10, fontSize: 13, color: "#4268b3" }}>
-        Nessuna corrispondenza trovata con altri argomenti pubblicati.
-      </div>
-    );
-  }
-
-  const anyApproved = suggestions.some(s => s.approved);
-
-  return (
-    <div style={{ background: "#f8faff", border: "1.5px solid #1cb0f6", borderRadius: 10, padding: "14px 16px", marginTop: 10 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: "#20489a" }}>
-          {suggestions.length} corrispondenz{suggestions.length === 1 ? "a" : "e"} trovata{suggestions.length === 1 ? "" : "e"}
-        </span>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={() => setSuggestions(null)}
-            style={{ background: "transparent", border: "none", fontSize: 12, color: "#aaa", cursor: "pointer", fontWeight: 600 }}>
-            Chiudi
-          </button>
-          <button onClick={onApply} disabled={!anyApproved || applying}
-            style={{ background: anyApproved ? "#1cb0f6" : "#ddd", color: "#fff", border: "none", borderRadius: 6, padding: "5px 14px", fontSize: 12, fontWeight: 700, cursor: anyApproved ? "pointer" : "not-allowed" }}>
-            {applying ? "Applicazione..." : "Applica selezionati"}
-          </button>
-        </div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {suggestions.map((s, i) => (
-          <label key={i} style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", padding: "8px 10px", borderRadius: 8, background: s.approved ? "#e0f4ff" : "#f5f5f5", border: "1px solid " + (s.approved ? "#90caf9" : "#e0e0e0") }}>
-            <input type="checkbox" checked={s.approved}
-              onChange={e => setSuggestions(prev => prev.map((x, j) => j === i ? { ...x, approved: e.target.checked } : x))} />
-            <span style={{ fontFamily: "monospace", background: "#fff3cd", borderRadius: 4, padding: "1px 6px", fontSize: 13, fontWeight: 700, color: "#20489a" }}>
-              "{s.term}"
-            </span>
-            <span style={{ fontSize: 12, color: "#666" }}>→</span>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "#20489a" }}>{s.argomento.titolo}</span>
-            <span style={{ fontSize: 11, color: "#4268b3", background: "#e3eefe", borderRadius: 12, padding: "1px 8px" }}>
-              {s.argomento.materia}{s.argomento.anno ? " · " + s.argomento.anno : ""}
-            </span>
-          </label>
-        ))}
-      </div>
-      <p style={{ margin: "10px 0 0", fontSize: 11, color: "#aaa" }}>
-        Verrà inserito un link alla prima occorrenza di ogni termine nel testo.
-      </p>
-    </div>
-  );
-}
-
 // ── Pagina dettaglio (inner, uses useSearchParams) ────────────────────────────
 function LezioneDetailPageInner() {
   const { data: session } = useSession();
@@ -451,11 +346,14 @@ function LezioneDetailPageInner() {
   // Alias per compatibilità con il resto del codice
   const argomento = lezione;
 
-  // Suggerisci link
-  const [allArgomenti, setAllArgomenti] = useState(null);
-  const [loadingArgs, setLoadingArgs] = useState(false);
-  const [suggestions, setSuggestions] = useState(null); // null = non scansionato
-  const [applying, setApplying] = useState(false);
+  const [linkedLessons, setLinkedLessons] = useState([]);
+  const [linkedLessonIds, setLinkedLessonIds] = useState([]);
+  const [allLessons, setAllLessons] = useState(null);
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [loadingLinkedLessons, setLoadingLinkedLessons] = useState(true);
+  const [loadingLinkOptions, setLoadingLinkOptions] = useState(false);
+  const [savingLinkedLessons, setSavingLinkedLessons] = useState(false);
+  const [linkedLessonsError, setLinkedLessonsError] = useState(null);
 
   useEffect(() => {
     if (!id) return;
@@ -463,6 +361,24 @@ function LezioneDetailPageInner() {
       .then(r => { if (!r.ok) throw new Error("Non autorizzato o non trovato"); return r.json(); })
       .then(data => { setLezione(data); setLoading(false); })
       .catch(e => { setError(e.message); setLoading(false); });
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    setLoadingLinkedLessons(true);
+    fetch(`/api/lezioni/${id}/collegate`, { credentials: "include" })
+      .then(r => {
+        if (!r.ok) throw new Error("Impossibile caricare le lezioni collegate.");
+        return r.json();
+      })
+      .then(data => {
+        if (!Array.isArray(data)) throw new Error("Elenco delle lezioni collegate non valido.");
+        setLinkedLessons(data);
+        setLinkedLessonIds(data.map(lesson => lesson.id));
+        setLinkedLessonsError(null);
+      })
+      .catch(e => setLinkedLessonsError(e.message))
+      .finally(() => setLoadingLinkedLessons(false));
   }, [id]);
 
   // Seleziona tab iniziale
@@ -477,9 +393,6 @@ function LezioneDetailPageInner() {
     if (urlTab && available.includes(urlTab)) { setTab(urlTab); return; }
     if (available.length > 0) setTab(available[0]);
   }, [argomento, searchParams]);
-
-  // Reset suggerimenti quando cambia tab
-  useEffect(() => { setSuggestions(null); }, [tab]);
 
   async function handleToggleScaricabile() {
     const res = await fetch("/api/lezioni/" + id, {
@@ -509,48 +422,58 @@ function LezioneDetailPageInner() {
     }
   }
 
-  async function handleSuggest() {
-    const htmlKey = tab + "Html";
-    const html = argomento?.[htmlKey];
-    if (!html) return;
+  async function handleToggleLinkPicker() {
+    const opening = !linkPickerOpen;
+    setLinkPickerOpen(opening);
+    if (!opening) return;
 
-    // Carica tutti gli argomenti se non già caricati
-    let args = allArgomenti;
-    if (!args) {
-      setLoadingArgs(true);
-      try {
-        const r = await fetch("/api/lezioni", { credentials: "include" });
-        if (!r.ok) throw new Error("Impossibile caricare l'elenco delle lezioni.");
-        args = await r.json();
-        if (!Array.isArray(args)) throw new Error("La risposta del server non contiene un elenco valido.");
-        setAllArgomenti(args);
-      } catch (e) {
-        alert(e.message || "Errore durante il caricamento delle lezioni.");
-        return;
-      } finally {
-        setLoadingArgs(false);
-      }
+    setLinkedLessonIds(linkedLessons.map(lesson => lesson.id));
+    setLinkedLessonsError(null);
+    if (allLessons) return;
+
+    setLoadingLinkOptions(true);
+    try {
+      const res = await fetch("/api/lezioni", { credentials: "include" });
+      if (!res.ok) throw new Error("Impossibile caricare l'elenco delle lezioni.");
+      const lessons = await res.json();
+      if (!Array.isArray(lessons)) throw new Error("Elenco delle lezioni non valido.");
+      setAllLessons(lessons);
+    } catch (e) {
+      setLinkedLessonsError(e.message);
+      setLinkPickerOpen(false);
+    } finally {
+      setLoadingLinkOptions(false);
     }
-
-    const found = scanHtmlForLinks(html, args, id);
-    setSuggestions(found);
   }
 
-  async function handleApplySuggestions() {
-    const htmlKey = tab + "Html";
-    const html = argomento?.[htmlKey];
-    if (!html || !suggestions) return;
+  function toggleLinkedLesson(lessonId) {
+    setLinkedLessonIds(previous =>
+      previous.includes(lessonId)
+        ? previous.filter(id => id !== lessonId)
+        : [...previous, lessonId]
+    );
+  }
 
-    const approved = suggestions.filter(s => s.approved);
-    if (approved.length === 0) return;
-
-    setApplying(true);
+  async function handleSaveLinkedLessons() {
+    setSavingLinkedLessons(true);
     try {
-      const newHtml = applyLinksToHtml(html, approved);
-      await handleUploaded(htmlKey, newHtml);
-      setSuggestions(null);
+      const res = await fetch(`/api/lezioni/${id}/collegate`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lezioneIds: linkedLessonIds }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Errore nel salvataggio dei collegamenti.");
+      if (!Array.isArray(data)) throw new Error("Risposta non valida dal server.");
+      setLinkedLessons(data);
+      setLinkedLessonIds(data.map(lesson => lesson.id));
+      setLinkedLessonsError(null);
+      setLinkPickerOpen(false);
+    } catch (e) {
+      alert(e.message);
     } finally {
-      setApplying(false);
+      setSavingLinkedLessons(false);
     }
   }
 
@@ -580,6 +503,12 @@ function LezioneDetailPageInner() {
   const tuttiTab = [...sezioniConContenuto, { key: "quiz", htmlKey: null, label: "Mettiti alla prova" }];
   const htmlContent = { mappa: argomento.mappaHtml, teoria: argomento.teoriaHtml, esercizi: argomento.eserciziHtml, strumenti: argomento.strumentiHtml };
   const currentHtml = htmlContent[tab] || "";
+  const lessonsByMateria = (allLessons || [])
+    .filter(lesson => lesson.id !== Number(id))
+    .reduce((groups, lesson) => {
+      (groups[lesson.materia] ||= []).push(lesson);
+      return groups;
+    }, {});
 
   return (
     <div style={wrapStyle}>
@@ -611,6 +540,101 @@ function LezioneDetailPageInner() {
           ))}
         </div>
       </div>
+
+      {(isAdmin || linkedLessons.length > 0) && (
+        <section style={{ background: "#f8faff", border: "1px solid #dbe4f1", borderRadius: 12, padding: "14px 18px", marginBottom: 24 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: linkedLessons.length ? 12 : 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#20489a" }}>Lezioni collegate</div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleToggleLinkPicker}
+                disabled={loadingLinkOptions || loadingLinkedLessons}
+                aria-expanded={linkPickerOpen}
+                style={{ background: "#fff", color: "#20489a", border: "1.5px solid #dbe4f1", borderRadius: 7, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                {linkPickerOpen ? "Chiudi selezione" : "Gestisci collegamenti"}
+              </button>
+            )}
+          </div>
+
+          {loadingLinkedLessons ? (
+            <div style={{ color: "#6b7280", fontSize: 12 }}>Caricamento collegamenti...</div>
+          ) : linkedLessons.length > 0 ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {linkedLessons.map(lesson => (
+                <Link
+                  key={lesson.id}
+                  href={`/lezioni/${lesson.id}`}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#fff", border: "1px solid #c3d9f0", borderRadius: 20, padding: "5px 11px", color: "#20489a", fontSize: 12, fontWeight: 600, textDecoration: "none" }}>
+                  {lesson.titolo}
+                  <span style={{ color: "#6b7280", fontSize: 11 }}>{lesson.materia}{lesson.anno ? ` · ${lesson.anno}` : ""}</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            isAdmin && <div style={{ color: "#6b7280", fontSize: 12 }}>Nessuna lezione collegata.</div>
+          )}
+
+          {linkedLessonsError && (
+            <div style={{ color: "#c62828", fontSize: 12, marginTop: 8 }}>{linkedLessonsError}</div>
+          )}
+
+          {isAdmin && linkPickerOpen && (
+            <div style={{ background: "#fff", border: "1px solid #dbe4f1", borderRadius: 9, padding: 12, marginTop: 12 }}>
+              {loadingLinkOptions ? (
+                <div style={{ padding: 12, color: "#6b7280", fontSize: 13 }}>Caricamento lezioni...</div>
+              ) : (
+                <>
+                  <div style={{ maxHeight: 280, overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: 8 }}>
+                    {Object.entries(lessonsByMateria).map(([materia, lessons]) => (
+                      <div key={materia}>
+                        <div style={{ padding: "6px 12px 4px", fontSize: 11, fontWeight: 700, color: "#4268b3", background: "#f3f4f6", borderBottom: "1px solid #e5e7eb", position: "sticky", top: 0 }}>
+                          {materia}
+                        </div>
+                        {lessons.map(lesson => (
+                          <label key={lesson.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px", cursor: "pointer", borderBottom: "1px solid #f0f0f0", background: linkedLessonIds.includes(lesson.id) ? "#eff6ff" : "transparent" }}>
+                            <input
+                              type="checkbox"
+                              checked={linkedLessonIds.includes(lesson.id)}
+                              onChange={() => toggleLinkedLesson(lesson.id)}
+                              disabled={savingLinkedLessons}
+                              style={{ accentColor: "#4f46e5", width: 14, height: 14, flexShrink: 0 }}
+                            />
+                            <span style={{ fontSize: 13, color: "#1e1b4b" }}>{lesson.titolo}</span>
+                            {lesson.anno && <span style={{ marginLeft: "auto", color: "#6b7280", fontSize: 11 }}>{lesson.anno}</span>}
+                          </label>
+                        ))}
+                      </div>
+                    ))}
+                    {allLessons && Object.keys(lessonsByMateria).length === 0 && (
+                      <div style={{ padding: 16, color: "#9ca3af", fontSize: 13, textAlign: "center" }}>Nessun’altra lezione disponibile.</div>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLinkedLessonIds(linkedLessons.map(lesson => lesson.id));
+                        setLinkPickerOpen(false);
+                      }}
+                      disabled={savingLinkedLessons}
+                      style={{ background: "#e3eefe", color: "#20489a", border: "none", borderRadius: 7, padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                      Annulla
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveLinkedLessons}
+                      disabled={savingLinkedLessons || loadingLinkOptions}
+                      style={{ background: "#1cb0f6", color: "#fff", border: "none", borderRadius: 7, padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: savingLinkedLessons ? "wait" : "pointer" }}>
+                      {savingLinkedLessons ? "Salvataggio..." : "Salva collegamenti"}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Gestione contenuti (admin) */}
       {isAdmin && (
@@ -687,30 +711,6 @@ function LezioneDetailPageInner() {
             <UploadSection label="Esercizi" htmlKey="eserciziHtml" value={argomento.eserciziHtml} onUploaded={handleUploaded} />
             <UploadStrumenti value={argomento.strumentiHtml} scaricabile={argomento.strumentiScaricabile} onUploaded={handleUploaded} onToggleScaricabile={handleToggleScaricabile} />
           </div>
-
-          {/* Pulsante suggerisci link — solo per contenuto didattico testuale, non per strumenti */}
-          {currentHtml && tab !== "strumenti" && (
-            <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid #dbe4f1" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <button
-                  onClick={handleSuggest}
-                  disabled={loadingArgs}
-                  style={{ background: "#fff", color: "#20489a", border: "1.5px solid #20489a", borderRadius: 7, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                  {loadingArgs ? "Caricamento..." : "🔗 Suggerisci link interni"}
-                </button>
-                <span style={{ fontSize: 11, color: "#999" }}>
-                  Cerca corrispondenze con altri argomenti pubblicati nella sezione "{tab}"
-                </span>
-              </div>
-
-              <SuggestLinksPanel
-                suggestions={suggestions}
-                setSuggestions={setSuggestions}
-                onApply={handleApplySuggestions}
-                applying={applying}
-              />
-            </div>
-          )}
         </div>
       )}
 

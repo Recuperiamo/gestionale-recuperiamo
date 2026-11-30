@@ -11,21 +11,21 @@ datasource db {
 /// *
 ///  * ====================== AUTENTICAZIONE ======================
 model User {
-  id                     Int                      @id @default(autoincrement())
-  email                  String                   @unique
-  name                   String?
-  password               String
-  roleId                 Int
-  accounts               Account[]
-  LavagnaShape           LavagnaShape[]
-  LavagnaTratto          LavagnaTratto[]
-  pacchettoAlertLetti    PacchettoAlertLetto[]
-  sessions               Session[]
-  role                   Role                     @relation(fields: [roleId], references: [id])
-  passwordResetRequests  PasswordResetRequest[]   @relation("UserPasswordResetRequests")
-  passwordResetReviews   PasswordResetRequest[]   @relation("UserPasswordResetReviews")
-  programmiCreati        Programma[]
-  note                   Nota[]
+  id                    Int                    @id @default(autoincrement())
+  email                 String                 @unique
+  name                  String?
+  password              String
+  roleId                Int
+  accounts              Account[]
+  LavagnaShape          LavagnaShape[]
+  LavagnaTratto         LavagnaTratto[]
+  pacchettoAlertLetti   PacchettoAlertLetto[]
+  sessions              Session[]
+  role                  Role                   @relation(fields: [roleId], references: [id])
+  passwordResetRequests PasswordResetRequest[] @relation("UserPasswordResetRequests")
+  passwordResetReviews  PasswordResetRequest[] @relation("UserPasswordResetReviews")
+  programmiCreati       Programma[]
+  note                  Nota[]
 }
 
 model Role {
@@ -69,31 +69,31 @@ model VerificationToken {
 }
 
 model Client {
-  id                Int                 @id @default(autoincrement())
-  nomeReferente     String
-  nome              String?
-  cognome           String?
-  email             String
-  telefono          String?
-  indirizzo         String?
-  codiceFiscale     String?             @unique
-  partitaIva        String?             @unique
-  note              String?
-  tipo              ClientType          @default(REFERENTE)
-  referenteId       Int?
-  materie           String[]            @default([])
-  coloreTema        String?
-  linkVideolezione  String?
-  attivita          Attivita[]
-  referente         Client?             @relation("ReferenteStudenti", fields: [referenteId], references: [id])
-  studenti          Client[]            @relation("ReferenteStudenti")
-  OreExtra          OreExtra[]
-  pacchetti         PacchettoOre[]
-  richiesteModifica RichiestaModifica[]
+  id                 Int                   @id @default(autoincrement())
+  nomeReferente      String
+  nome               String?
+  cognome            String?
+  email              String
+  telefono           String?
+  indirizzo          String?
+  codiceFiscale      String?               @unique
+  partitaIva         String?               @unique
+  note               String?
+  tipo               ClientType            @default(REFERENTE)
+  referenteId        Int?
+  materie            String[]              @default([])
+  coloreTema         String?
+  linkVideolezione   String?
+  attivita           Attivita[]
+  referente          Client?               @relation("ReferenteStudenti", fields: [referenteId], references: [id])
+  studenti           Client[]              @relation("ReferenteStudenti")
+  OreExtra           OreExtra[]
+  pacchetti          PacchettoOre[]
+  richiesteModifica  RichiestaModifica[]
   programmi          Programma[]
-  promemoria        Nota[]   @relation("ClienteNote")
+  promemoria         Nota[]                @relation("ClienteNote")
   lezioniAssegnate   AssegnazioneLezione[]
-  lavagnaV2Abilitata Boolean              @default(false)
+  lavagnaV2Abilitata Boolean               @default(false)
   lavagneV2          Lavagna[]
   tentativiQuiz      TentativoQuiz[]
   fatture            Fattura[]
@@ -220,7 +220,7 @@ model RichiestaLavagna {
 /// *
 ///  * ====================== MATERIALE DIDATTICO ======================
 model MaterialeDidattico {
-  id             Int                       @id @default(autoincrement())
+  id             Int                      @id @default(autoincrement())
   clienteId      Int
   titolo         String
   materia        String?
@@ -229,11 +229,11 @@ model MaterialeDidattico {
   mimeType       String?
   fileSize       Int?
   uploadedBy     String?
-  uploadBatchId  String?                   // ID batch per raggruppare file caricati insieme
-  createdAt      DateTime                  @default(now())
-  updatedAt      DateTime                  @updatedAt
-  sezione        MaterialeSezione          @default(MATERIALE)
-  sottocategoria MaterialeSottocategoria?  // Solo per sezione MATERIALE
+  uploadBatchId  String? // ID batch per raggruppare file caricati insieme
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  sezione        MaterialeSezione         @default(MATERIALE)
+  sottocategoria MaterialeSottocategoria? // Solo per sezione MATERIALE
 
   @@index([clienteId])
   @@index([createdAt])
@@ -241,39 +241,39 @@ model MaterialeDidattico {
 }
 
 model Lavagna {
-  id               Int             @id @default(autoincrement())
-  attivitaId       Int?            @unique
-  clienteId        Int?
-  titolo           String?         @default("Lavagna")
-  snapshot         Json?
-  sfondo           String?         @default("bianco")
-  canStudentDraw   Boolean         @default(false)
-  archivedAt       DateTime?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  attivita   Attivita?       @relation(fields: [attivitaId], references: [id])
-  cliente    Client?         @relation(fields: [clienteId], references: [id])
-  shapes     LavagnaShape[]
-  tratti     LavagnaTratto[]
+  id             Int             @id @default(autoincrement())
+  attivitaId     Int?            @unique
+  clienteId      Int?
+  titolo         String?         @default("Lavagna")
+  snapshot       Json?
+  sfondo         String?         @default("bianco")
+  canStudentDraw Boolean         @default(false)
+  archivedAt     DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  attivita       Attivita?       @relation(fields: [attivitaId], references: [id])
+  cliente        Client?         @relation(fields: [clienteId], references: [id])
+  shapes         LavagnaShape[]
+  tratti         LavagnaTratto[]
 
   @@index([createdAt])
   @@index([clienteId])
 }
 
 model LavagnaTratto {
-  id               Int       @id @default(autoincrement())
-  lavagnaId        Int
-  autoreUserId     Int
-  strumento        String
-  colore           String?
-  spessore         Float?
-  punti            Json?
-  puntiCompresso   Bytes?
-  createdAt        DateTime  @default(now())
-  deletedAt        DateTime?
-  streamId         String?   @unique
-  autoreUser       User      @relation(fields: [autoreUserId], references: [id])
-  lavagna          Lavagna   @relation(fields: [lavagnaId], references: [id])
+  id             Int       @id @default(autoincrement())
+  lavagnaId      Int
+  autoreUserId   Int
+  strumento      String
+  colore         String?
+  spessore       Float?
+  punti          Json?
+  puntiCompresso Bytes?
+  createdAt      DateTime  @default(now())
+  deletedAt      DateTime?
+  streamId       String?   @unique
+  autoreUser     User      @relation(fields: [autoreUserId], references: [id])
+  lavagna        Lavagna   @relation(fields: [lavagnaId], references: [id])
 
   @@index([lavagnaId])
   @@index([autoreUserId])
@@ -378,16 +378,16 @@ enum PasswordResetStatus {
 }
 
 model PasswordResetRequest {
-  id              Int                  @id @default(autoincrement())
-  userId          Int
-  user            User                 @relation("UserPasswordResetRequests", fields: [userId], references: [id], onDelete: Cascade)
-  status          PasswordResetStatus  @default(PENDING)
-  reviewedBy      Int?
-  reviewer        User?                @relation("UserPasswordResetReviews", fields: [reviewedBy], references: [id], onDelete: SetNull)
-  reviewedAt      DateTime?
-  completedAt     DateTime?
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
+  id          Int                 @id @default(autoincrement())
+  userId      Int
+  user        User                @relation("UserPasswordResetRequests", fields: [userId], references: [id], onDelete: Cascade)
+  status      PasswordResetStatus @default(PENDING)
+  reviewedBy  Int?
+  reviewer    User?               @relation("UserPasswordResetReviews", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  reviewedAt  DateTime?
+  completedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 
   @@index([userId])
   @@index([status])
@@ -397,19 +397,19 @@ model PasswordResetRequest {
 /// *
 ///  * ====================== PROGRAMMA (per-aula per materia) ======================
 model Programma {
-  id           Int      @id @default(autoincrement())
+  id           Int       @id @default(autoincrement())
   clienteId    Int
   materia      String?
   titolo       String
   descrizione  String?
   data         DateTime?
-  isVerifica   Boolean? @default(false)
+  isVerifica   Boolean?  @default(false)
   autoreUserId Int?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  cliente      Client   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
-  autoreUser   User?    @relation(fields: [autoreUserId], references: [id])
+  cliente    Client @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  autoreUser User?  @relation(fields: [autoreUserId], references: [id])
 
   @@index([clienteId])
   @@index([materia])
@@ -418,18 +418,18 @@ model Programma {
 /// *
 ///  * ====================== NOTE / PROMEMORIA ======================
 model Nota {
-  id            Int       @id @default(autoincrement())
-  testo         String
-  clienteId     Int?      // Opzionale: nota associata ad un cliente specifico
-  data          DateTime? // Data/ora inizio — se impostata appare nel calendario
-  dataFine      DateTime? // Data/ora fine (opzionale)
-  colore        String?   @default("#7C3AED")
-  autoreUserId  Int
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id           Int       @id @default(autoincrement())
+  testo        String
+  clienteId    Int? // Opzionale: nota associata ad un cliente specifico
+  data         DateTime? // Data/ora inizio — se impostata appare nel calendario
+  dataFine     DateTime? // Data/ora fine (opzionale)
+  colore       String?   @default("#7C3AED")
+  autoreUserId Int
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  cliente       Client?   @relation("ClienteNote", fields: [clienteId], references: [id], onDelete: SetNull)
-  autoreUser    User      @relation(fields: [autoreUserId], references: [id])
+  cliente    Client? @relation("ClienteNote", fields: [clienteId], references: [id], onDelete: SetNull)
+  autoreUser User    @relation(fields: [autoreUserId], references: [id])
 
   @@index([clienteId])
   @@index([data])
@@ -440,11 +440,11 @@ model Nota {
 ///  * ====================== SISTEMA LEZIONI ======================
 
 model MacroArgomento {
-  id        Int          @id @default(autoincrement())
+  id        Int         @id @default(autoincrement())
   nome      String
-  materia   String       @default("Generale")
-  ordine    Int          @default(0)
-  createdAt DateTime     @default(now())
+  materia   String      @default("Generale")
+  ordine    Int         @default(0)
+  createdAt DateTime    @default(now())
   argomenti Argomento[]
   lezioni   Lezione[]
 
@@ -464,24 +464,26 @@ model Argomento {
 }
 
 model Lezione {
-  id               Int                   @id @default(autoincrement())
-  titolo           String
-  materia          String                @default("Generale")
-  anno             String?
-  ordine           Int                   @default(0)
-  argomentoId      Int?                  // FK al nuovo Argomento (livello 2)
-  macroArgomentoId Int?                  // FK diretto a MacroArgomento (se senza livello 2)
-  mappaHtml        String?
-  teoriaHtml       String?
-  eserciziHtml     String?
+  id                   Int                   @id @default(autoincrement())
+  titolo               String
+  materia              String                @default("Generale")
+  anno                 String?
+  ordine               Int                   @default(0)
+  argomentoId          Int? // FK al nuovo Argomento (livello 2)
+  macroArgomentoId     Int? // FK diretto a MacroArgomento (se senza livello 2)
+  mappaHtml            String?
+  teoriaHtml           String?
+  eserciziHtml         String?
   strumentiHtml        String?
-  strumentiScaricabile Boolean @default(false)
-  createdAt        DateTime              @default(now())
-  updatedAt        DateTime              @updatedAt
-  argomento        Argomento?            @relation(fields: [argomentoId], references: [id], onDelete: SetNull)
-  macroArgomento   MacroArgomento?       @relation(fields: [macroArgomentoId], references: [id], onDelete: SetNull)
-  assegnazioni     AssegnazioneLezione[]
-  quizzes          QuizLezione[]
+  strumentiScaricabile Boolean               @default(false)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  argomento            Argomento?            @relation(fields: [argomentoId], references: [id], onDelete: SetNull)
+  macroArgomento       MacroArgomento?       @relation(fields: [macroArgomentoId], references: [id], onDelete: SetNull)
+  assegnazioni         AssegnazioneLezione[]
+  quizzes              QuizLezione[]
+  collegamentiA        LezioneCollegamento[] @relation("LezioneCollegamentoA")
+  collegamentiB        LezioneCollegamento[] @relation("LezioneCollegamentoB")
 
   @@index([argomentoId])
   @@index([macroArgomentoId])
@@ -503,17 +505,28 @@ model AssegnazioneLezione {
   @@map("AssegnazioneArgomento")
 }
 
+model LezioneCollegamento {
+  lezioneIdA Int
+  lezioneIdB Int
+  lezioneA   Lezione  @relation("LezioneCollegamentoA", fields: [lezioneIdA], references: [id], onDelete: Cascade)
+  lezioneB   Lezione  @relation("LezioneCollegamentoB", fields: [lezioneIdB], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([lezioneIdA, lezioneIdB])
+  @@index([lezioneIdB])
+}
+
 /// *
 ///  * ====================== QUIZ INTERATTIVI ======================
 
 model Quiz {
-  id          Int             @id @default(autoincrement())
-  titolo      String
-  domande     Json            // DomandaQuiz[]
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  lezioni     QuizLezione[]
-  tentativi   TentativoQuiz[]
+  id        Int             @id @default(autoincrement())
+  titolo    String
+  domande   Json // DomandaQuiz[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  lezioni   QuizLezione[]
+  tentativi TentativoQuiz[]
 }
 
 model QuizLezione {
@@ -527,17 +540,17 @@ model QuizLezione {
 }
 
 model TentativoQuiz {
-  id                 Int       @id @default(autoincrement())
-  quizId             Int
-  quiz               Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  clienteId          Int
-  cliente            Client    @relation(fields: [clienteId], references: [id], onDelete: Cascade)
-  risposte           Json      // { [idx]: risposta_data }
-  punteggio          Float?    // null = ha domande manuali non ancora corrette
-  totaleAutomatico   Int?      // n. domande auto-gradabili
-  correzioneManuale  Json?     // { [idx]: { corretto: bool, nota?: string } }
-  allegati           Json?     // string[] - URL foto allegate dallo studente
-  completatoAt       DateTime  @default(now())
+  id                Int      @id @default(autoincrement())
+  quizId            Int
+  quiz              Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  clienteId         Int
+  cliente           Client   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  risposte          Json // { [idx]: risposta_data }
+  punteggio         Float? // null = ha domande manuali non ancora corrette
+  totaleAutomatico  Int? // n. domande auto-gradabili
+  correzioneManuale Json? // { [idx]: { corretto: bool, nota?: string } }
+  allegati          Json? // string[] - URL foto allegate dallo studente
+  completatoAt      DateTime @default(now())
 
   @@unique([quizId, clienteId])
   @@index([quizId])
@@ -582,7 +595,7 @@ model ConfigFiscale {
 }
 
 model Fattura {
-  id                    Int           @id @default(autoincrement())
+  id                    Int          @id @default(autoincrement())
   numero                Int
   anno                  Int
   data                  DateTime
@@ -590,19 +603,19 @@ model Fattura {
   destinatario          Json
   voci                  Json
   totaleImponibile      Float
-  importoBollo          Float         @default(0)
+  importoBollo          Float        @default(0)
   totale                Float
-  modalitaPagamento     String        @default("MP05")
+  modalitaPagamento     String       @default("MP05")
   dataScadenzaPagamento DateTime?
-  stato                 StatoFattura  @default(BOZZA)
-  applicaRivalsaInps    Boolean       @default(false)
-  importoRivalsaInps    Float         @default(0)
-  note                  String        @default("")
+  stato                 StatoFattura @default(BOZZA)
+  applicaRivalsaInps    Boolean      @default(false)
+  importoRivalsaInps    Float        @default(0)
+  note                  String       @default("")
   progressivoInvio      String?
   dataInvioSdi          DateTime?
-  createdAt             DateTime      @default(now())
-  updatedAt             DateTime      @updatedAt
-  cliente               Client?       @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+  cliente               Client?      @relation(fields: [clienteId], references: [id], onDelete: SetNull)
 
   @@unique([numero, anno])
   @@index([anno])
