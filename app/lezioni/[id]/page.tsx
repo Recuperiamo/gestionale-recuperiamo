@@ -131,24 +131,26 @@ function buildIpynbHtml(ipynbText) {
   }
 }
 
-// ── Download strumento con copyright ─────────────────────────────────────────
-function downloadStrumento(html, titolo) {
+// ── Download contenuto lezione ────────────────────────────────────────────────
+function downloadContenuto(html, titolo, sezione, conCopyright = false) {
   const year = new Date().getFullYear();
   const banner = `<div style="position:fixed;bottom:0;left:0;right:0;background:rgba(32,72,154,0.93);color:#fff;text-align:center;padding:6px 12px;font-size:11px;font-family:Arial,sans-serif;z-index:99999;letter-spacing:0.3px">© ${year} Recuperiamo · Materiale didattico riservato agli studenti della piattaforma · Vietata la riproduzione non autorizzata</div>`;
   const comment = `\n<!-- © ${year} Recuperiamo - ${titolo} - Materiale protetto da copyright - Tutti i diritti riservati -->`;
-  const withCopyright = html.includes('</body>')
-    ? html.replace('</body>', banner + '\n</body>') + comment
-    : html + banner + comment;
-  const slug = titolo.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-  const blob = new Blob([withCopyright], { type: 'text/html;charset=utf-8' });
+  const contenuto = conCopyright
+    ? (html.includes('</body>')
+      ? html.replace('</body>', banner + '\n</body>') + comment
+      : html + banner + comment)
+    : html;
+  const slug = `${titolo}-${sezione}`.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+  const blob = new Blob([contenuto], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${slug}-strumento.html`;
+  a.download = `${slug}.html`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function convertFileToHtml(file) {
@@ -898,10 +900,10 @@ function LezioneDetailPageInner() {
             ))}
             {currentHtml && tab !== "quiz" && (
               <div style={{ marginLeft: "auto", display: "flex", gap: 6, paddingRight: 8 }}>
-                {tab === "strumenti" && argomento.strumentiScaricabile && (
+                {(tab !== "strumenti" || isAdmin || argomento.strumentiScaricabile) && (
                   <button
-                    onClick={() => downloadStrumento(currentHtml, argomento.titolo)}
-                    title="Scarica strumento"
+                    onClick={() => downloadContenuto(currentHtml, argomento.titolo, tab, tab === "strumenti")}
+                    title={`Scarica ${tab}`}
                     style={{ background: "#20489a", color: "#fff", border: "none", borderRadius: 6, padding: "4px 12px", fontSize: 12, cursor: "pointer", fontWeight: 600 }}>
                     ⬇ Scarica
                   </button>
@@ -929,7 +931,7 @@ function LezioneDetailPageInner() {
                     </a>
                   </div>
                 )}
-                <QuizListLezione lezioneId={Number(id)} />
+                <QuizListLezione lezioneId={Number(id)} isAdmin={isAdmin} />
               </div>
             ) : currentHtml ? (
               <iframe key={tab} srcDoc={injectIframeNav(currentHtml)} style={{ width: "100%", height: iframeHeight, border: "none", display: "block", overflow: "hidden" }} sandbox="allow-scripts allow-same-origin allow-forms" />

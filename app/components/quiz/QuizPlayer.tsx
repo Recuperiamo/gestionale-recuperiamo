@@ -196,30 +196,41 @@ function RisultatiView({ quiz, tentativo, previewMode }) {
 }
 
 // ── Lista quiz per lezione (studente) ─────────────────────────────────────────
-export function QuizListLezione({ lezioneId }: { lezioneId: number }) {
+export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: number; isAdmin?: boolean }) {
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [aperto, setAperto] = useState(null);
+  const [error, setError] = useState(null);
 
-  function loadQuizzes() {
+  async function loadQuizzes() {
     setLoading(true);
-    fetch(`/api/quiz?lezioneId=${lezioneId}`, { credentials: "include" })
-      .then(r => r.json())
-      .then(async data => {
-        if (!Array.isArray(data)) { setQuizzes([]); return; }
-        const withT = await Promise.all(data.map(async q => {
-          const r = await fetch(`/api/quiz/${q.id}/tentativo`, { credentials: "include" });
-          return { ...q, mioTentativo: await r.json() };
-        }));
-        setQuizzes(withT);
-      })
-      .finally(() => setLoading(false));
+    setError(null);
+    try {
+      const response = await fetch(`/api/quiz?lezioneId=${lezioneId}`, { credentials: "include" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Impossibile caricare i test.");
+      if (!Array.isArray(data)) throw new Error("Elenco dei test non valido.");
+
+      const withAttempts = await Promise.all(data.map(async quiz => {
+        if (isAdmin) return { ...quiz, mioTentativo: null };
+        const attemptResponse = await fetch(`/api/quiz/${quiz.id}/tentativo`, { credentials: "include" });
+        const attempt = await attemptResponse.json();
+        if (!attemptResponse.ok) throw new Error(attempt.error || "Impossibile caricare i tentativi.");
+        return { ...quiz, mioTentativo: attempt };
+      }));
+      setQuizzes(withAttempts);
+    } catch (e) {
+      setError(e.message || "Impossibile caricare i test.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  useEffect(() => { loadQuizzes(); }, [lezioneId]);
+  useEffect(() => { loadQuizzes(); }, [lezioneId, isAdmin]);
 
   if (loading) return <Spinner text="Carico i test..." />;
-  if (aperto !== null) return <QuizPlayer quizId={aperto} onClose={() => { setAperto(null); loadQuizzes(); }} fullScreen />;
+  if (aperto !== null) return <QuizPlayer quizId={aperto} onClose={() => { setAperto(null); loadQuizzes(); }} previewMode={isAdmin} fullScreen />;
+  if (error) return <div role="alert" style={{ textAlign: "center", padding: "40px 20px", color: "#b91c1c", fontSize: 13 }}>{error}</div>;
   if (quizzes.length === 0) return <div style={{ textAlign: "center", padding: "40px 20px", color: "#aaa", fontSize: 13 }}>Nessun test disponibile.</div>;
 
   return (
@@ -235,9 +246,9 @@ export function QuizListLezione({ lezioneId }: { lezioneId: number }) {
               <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>{q.domande.length} domande</div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-              {fatto && <span style={{ background: scoreBg(p), color: scoreColor(p), borderRadius: 20, padding: "3px 12px", fontWeight: 800, fontSize: 12 }}>{p === null ? "In correzione" : `${p}%`}</span>}
+              {!isAdmin && fatto && <span style={{ background: scoreBg(p), color: scoreColor(p), borderRadius: 20, padding: "3px 12px", fontWeight: 800, fontSize: 12 }}>{p === null ? "In correzione" : `${p}%`}</span>}
               <button onClick={() => setAperto(q.id)} style={{ background: fatto ? "#e3eefe" : "#1cb0f6", color: fatto ? "#20489a" : "#fff", border: "none", borderRadius: 8, padding: "8px 18px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-                {fatto ? "Rivedi" : "Inizia"}
+                {isAdmin ? "Anteprima" : fatto ? "Rivedi" : "Inizia"}
               </button>
             </div>
           </div>
