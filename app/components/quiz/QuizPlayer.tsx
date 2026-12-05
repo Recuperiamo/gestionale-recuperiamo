@@ -1,6 +1,7 @@
 // @ts-nocheck
 "use client";
 import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
 import Spinner from "../Spinner";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
@@ -33,6 +34,21 @@ function QuizFigura({ figura }: { figura?: FiguraDomanda }) {
       style={{ display: "block", width: "100%", maxWidth: "100%", height: "auto", objectFit: "contain", margin: "0 auto clamp(12px,1.5vw,20px)" }}
     />
   );
+}
+
+function readQuizDraft(key: string) {
+  const raw = window.localStorage.getItem(key);
+  if (!raw) return null;
+  const draft = JSON.parse(raw);
+  if (
+    !draft || typeof draft !== "object" || Array.isArray(draft) ||
+    !draft.risposte || typeof draft.risposte !== "object" || Array.isArray(draft.risposte) ||
+    Object.values(draft.risposte).some(risposta => typeof risposta !== "string") ||
+    !Array.isArray(draft.allegati) || draft.allegati.some(allegato => typeof allegato !== "string")
+  ) {
+    throw new Error("La bozza salvata nel browser non è valida.");
+  }
+  return { risposte: draft.risposte, allegati: draft.allegati };
 }
 
 // Fluid type scale — clamp(min, preferred, max)
@@ -262,7 +278,7 @@ export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: num
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
               {!isAdmin && fatto && <span style={{ background: scoreBg(p), color: scoreColor(p), borderRadius: 20, padding: "3px 12px", fontWeight: 800, fontSize: 12 }}>{p === null ? "In correzione" : `${p}%`}</span>}
               <button onClick={() => setAperto(q.id)} style={{ background: fatto ? "#e3eefe" : "#1cb0f6", color: fatto ? "#20489a" : "#fff", border: "none", borderRadius: 8, padding: "8px 18px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-                {isAdmin ? "Anteprima" : fatto ? "Rivedi" : "Inizia"}
+                {isAdmin ? "Anteprima" : fatto ? p === null ? "Continua" : "Rivedi" : "Inizia"}
               </button>
             </div>
           </div>
@@ -276,24 +292,117 @@ export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: num
 export default function QuizPlayer({ quizId, onClose, previewMode = false, fullScreen = false }: {
   quizId: number; onClose?: () => void; previewMode?: boolean; fullScreen?: boolean;
 }) {
+  const { data: session, status: sessionStatus } = useSession();
+  const clienteId = session?.user?.clienteId;
+  const ruolo = session?.user?.role;
+  const localDraftKey = !previewMode && clienteId && ruolo !== "admin" && ruolo !== "operatore"
+    ? `quiz-draft:${clienteId}:${quizId}`
+    : null;
   const [quiz, setQuiz] = useState(null);
   const [loading, setLoading] = useState(true);
   const [risposte, setRisposte] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [inviato, setInviato] = useState(false);
   const [tentativo, setTentativo] = useState(null);
+  const [editingSubmitted, setEditingSubmitted] = useState(false);
   const [allegati, setAllegati] = useState<string[]>([]);
   const [uploadingFoto, setUploadingFoto] = useState(false);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [draftMessage, setDraftMessage] = useState("");
 
   useEffect(() => {
+    if (sessionStatus === "loading") return;
+    let active = true;
+    setLoading(true);
+    setQuiz(null);
+    setDraftLoaded(false);
+    setDraftMessage("");
     fetch(`/api/quiz/${quizId}`, { credentials: "include" })
       .then(r => r.json())
       .then(data => {
+        if (!active) return;
         setQuiz(data);
-        if (!previewMode && data.mioTentativo) { setTentativo(data.mioTentativo); setInviato(true); }
+        const tentativoEsistente = !previewMode ? data.mioTentativo : null;
+        if (tentativoEsistente) {
+          setTentativo(tentativoEsistente);
+          setInviato(true);
+          setEditingSubmitted(false);
+          setRisposte(tentativoEsistente.risposte || {});
+          setAllegati(Array.isArray(tentativoEsistente.allegati) ? tentativoEsistente.allegati : []);
+
+          const modificabile = tentativoEsistente.punteggio === null && tentativoEsistente.correzioneManuale == null;
+          if (localDraftKey && modificabile) {
+            try {
+              const draft = readQuizDraft(localDraftKey);
+              if (draft) {
+                setRisposte(draft.risposte);
+                setAllegati(draft.allegati);
+                setInviato(false);
+                setEditingSubmitted(true);
+                setDraftMessage("Bozza locale ripristinata.");
+              }
+            } catch (error) {
+              setDraftMessage(error instanceof Error ? error.message : "Impossibile leggere la bozza salvata nel browser.");
+            }
+          } else if (localDraftKey) {
+            try {
+              window.localStorage.removeItem(localDraftKey);
+            } catch {
+              setDraftMessage("Non è stato possibile rimuovere la bozza locale precedente.");
+            }
+          }
+        } else {
+          setTentativo(null);
+          setInviato(false);
+          setEditingSubmitted(false);
+          setAllegati([]);
+          if (localDraftKey) {
+            try {
+              const draft = readQuizDraft(localDraftKey);
+              if (draft) {
+                setRisposte(draft.risposte);
+                setAllegati(draft.allegati);
+                setDraftMessage("Bozza locale ripristinata.");
+              } else {
+                setRisposte({});
+              }
+            } catch (error) {
+              setRisposte({});
+              setDraftMessage(error instanceof Error ? error.message : "Impossibile leggere la bozza salvata nel browser.");
+            }
+          } else {
+            setRisposte({});
+          }
+        }
+        setDraftLoaded(true);
       })
-      .finally(() => setLoading(false));
-  }, [quizId]);
+      .catch(error => {
+        if (active) setDraftMessage(error instanceof Error ? error.message : "Impossibile caricare il test.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [quizId, previewMode, sessionStatus, localDraftKey]);
+
+  useEffect(() => {
+    if (!quiz || !draftLoaded || !localDraftKey || previewMode) return;
+    const puoSalvare = !inviato || (editingSubmitted && tentativo?.punteggio === null);
+    if (!puoSalvare) return;
+
+    const hasAnswers = Object.values(risposte).some(Boolean) || allegati.length > 0;
+    try {
+      if (hasAnswers) {
+        window.localStorage.setItem(localDraftKey, JSON.stringify({ risposte, allegati }));
+        setDraftMessage("Bozza salvata solo in questo browser.");
+      } else {
+        window.localStorage.removeItem(localDraftKey);
+        setDraftMessage("Salvataggio automatico attivo solo in questo browser.");
+      }
+    } catch {
+      setDraftMessage("Impossibile salvare la bozza nel browser. Non chiudere la pagina se vuoi conservare le risposte.");
+    }
+  }, [quiz, draftLoaded, localDraftKey, previewMode, inviato, editingSubmitted, tentativo, risposte, allegati]);
 
   async function handleAddFoto(e) {
     const files = Array.from(e.target.files as FileList);
@@ -323,9 +432,44 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
     if (previewMode) { setTentativo(buildPreviewTentativo(quiz.domande, risposte)); setInviato(true); return; }
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/quiz/${quizId}/tentativo`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ risposte, allegati }) });
-      if (!res.ok) { const err = await res.json(); alert(err.error || "Errore invio"); return; }
-      setTentativo(await res.json()); setInviato(true);
+      const updating = !!tentativo?.id;
+      const res = await fetch(`/api/quiz/${quizId}/tentativo`, { method: updating ? "PATCH" : "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ risposte, allegati }) });
+      if (!res.ok) {
+        const err = await res.json();
+        if (updating && res.status === 409) {
+          const latestRes = await fetch(`/api/quiz/${quizId}`, { credentials: "include" });
+          if (latestRes.ok) {
+            const latestQuiz = await latestRes.json();
+            if (latestQuiz.mioTentativo) {
+              setTentativo(latestQuiz.mioTentativo);
+              setRisposte(latestQuiz.mioTentativo.risposte || {});
+              setAllegati(Array.isArray(latestQuiz.mioTentativo.allegati) ? latestQuiz.mioTentativo.allegati : []);
+              setInviato(true);
+              setEditingSubmitted(false);
+              if (localDraftKey) {
+                try {
+                  window.localStorage.removeItem(localDraftKey);
+                } catch {
+                  setDraftMessage("La correzione è terminata, ma non è stato possibile rimuovere la bozza locale.");
+                }
+              }
+            }
+          }
+        }
+        alert(err.error || "Errore invio");
+        return;
+      }
+      setTentativo(await res.json());
+      setInviato(true);
+      setEditingSubmitted(false);
+      if (localDraftKey) {
+        try {
+          window.localStorage.removeItem(localDraftKey);
+          setDraftMessage("");
+        } catch {
+          setDraftMessage("Consegna salvata, ma non è stato possibile rimuovere la bozza locale.");
+        }
+      }
     } finally { setSubmitting(false); }
   }
 
@@ -337,9 +481,19 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
   const domande = quiz.domande;
   const risposteCount = Object.values(risposte).filter(Boolean).length;
 
+  const inCorrezione = !previewMode && tentativo?.punteggio === null && tentativo?.correzioneManuale == null;
   const body = inviato && tentativo ? (
     <>
-      <RisultatiView quiz={quiz} tentativo={tentativo} previewMode={previewMode} />
+      {inCorrezione ? (
+        <div style={{ background: "#fff7ed", border: "1.5px solid #fed7aa", borderRadius: 16, padding: "clamp(20px,3vw,36px)", textAlign: "center" }}>
+          <div style={{ fontSize: F.md, color: "#92400e", fontWeight: 700, marginBottom: 10 }}>Test in attesa della correzione del docente.</div>
+          <div style={{ fontSize: F.sm, color: "#78350f", marginBottom: 20 }}>Puoi ancora completare o modificare le risposte prima che venga corretto.</div>
+          <button onClick={() => { setEditingSubmitted(true); setInviato(false); }}
+            style={{ background: "#1cb0f6", color: "#fff", border: "none", borderRadius: 12, padding: "clamp(12px,1.3vw,18px) clamp(28px,3vw,44px)", fontWeight: 800, fontSize: F.md, cursor: "pointer" }}>
+            Continua a rispondere
+          </button>
+        </div>
+      ) : <RisultatiView quiz={quiz} tentativo={tentativo} previewMode={previewMode} />}
       {onClose && (
         <div style={{ marginTop: "clamp(24px,3vw,40px)", textAlign: "center" }}>
           <button onClick={onClose} style={{ background: "#20489a", color: "#fff", border: "none", borderRadius: 12, padding: "clamp(12px,1.3vw,18px) clamp(32px,3.5vw,52px)", fontWeight: 800, fontSize: F.md, cursor: "pointer" }}>
@@ -452,6 +606,11 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
       )}
 
       <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "clamp(12px,1.5vw,24px)" }}>
+        {!previewMode && localDraftKey && draftLoaded && (
+          <span role="status" style={{ fontSize: F.xs, color: draftMessage.startsWith("Impossibile") ? "#b91c1c" : "#6b7280", marginRight: "auto" }}>
+            {draftMessage || "Salvataggio automatico attivo solo in questo browser."}
+          </span>
+        )}
         <span style={{ fontSize: F.sm, color: risposteCount === domande.length ? "#12753a" : "#6b7280", fontWeight: 600 }}>
           {risposteCount === domande.length ? "✓ Tutto risposto" : `${domande.length - risposteCount} senza risposta`}
         </span>
@@ -465,7 +624,12 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
   if (fullScreen) {
     const handleEsci = onClose
       ? (!inviato
-          ? () => { if (confirm("Vuoi abbandonare il test? Le risposte inserite non verranno salvate.")) onClose(); }
+          ? () => {
+              const message = localDraftKey
+                ? "Vuoi uscire dal test? Le risposte della bozza restano salvate solo in questo browser."
+                : "Vuoi abbandonare il test? Le risposte inserite non verranno salvate.";
+              if (confirm(message)) onClose();
+            }
           : onClose)
       : undefined;
     return (
