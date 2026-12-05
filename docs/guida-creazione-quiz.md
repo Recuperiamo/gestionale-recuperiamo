@@ -63,6 +63,10 @@ Esempi validi:
     {
       "tipo": "mcq | vero_falso | completamento | testo_libero",
       "testo": "string — testo della domanda",
+      "figura": {
+        "svg": "<svg viewBox=\"0 0 300 200\">...</svg>",
+        "alt": "Descrizione testuale della figura"
+      },
       "opzioni": ["string", "..."],
       "rispostaCorretta": "string",
       "rispostaAttesa": "string",
@@ -80,10 +84,22 @@ Esempi validi:
 
 > `peso` e `griglia` sono campi **esclusivi di `testo_libero`** e facoltativi — non includerli per altri tipi.
 
+### Campo `figura` *(facoltativo, per tutti i tipi)*
+- Deve essere un oggetto con `svg` (codice SVG inline) e `alt` (descrizione testuale non vuota).
+- La figura viene mostrata sopra il testo della domanda; il contenuto SVG viene caricato come immagine, non inserito direttamente nel DOM.
+- Esempio:
+  ```json
+  "figura": {
+    "svg": "<svg viewBox=\"0 0 300 200\"><path d=\"M20 180 L150 20 L280 180 Z\" fill=\"none\" stroke=\"black\"/><text x=\"145\" y=\"18\">A</text></svg>",
+    "alt": "Triangolo con vertice A in alto"
+  }
+  ```
+
 ### Tabella riepilogativa — campi ammessi per tipo
 
 | Campo | `mcq` | `vero_falso` | `completamento` | `testo_libero` |
 |---|---|---|---|---|
+| `figura` | facoltativo | facoltativo | facoltativo | facoltativo |
 | `opzioni` | ✅ obbligatorio | ❌ | ❌ | ❌ |
 | `rispostaCorretta` | ✅ obbligatorio | ✅ obbligatorio | ❌ | ❌ |
 | `rispostaAttesa` | ✅ obbligatorio (concisa) | ✅ obbligatorio (concisa) | ✅ obbligatorio | ✅ obbligatorio |

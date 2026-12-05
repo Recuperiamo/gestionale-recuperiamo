@@ -6,9 +6,15 @@ import Spinner from "../Spinner";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
 
+interface FiguraDomanda {
+  svg: string;
+  alt: string;
+}
+
 interface Domanda {
   tipo: TipoDomanda;
   testo: string;
+  figura?: FiguraDomanda;
   opzioni?: string[];
   rispostaCorretta?: string;
   rispostaAttesa?: string;
@@ -822,6 +828,14 @@ function parseQuizJson(text: string): { titolo: string; domande: Domanda[] } | s
     if (!d || typeof d !== "object") return `Domanda ${i + 1}: non è un oggetto.`;
     if (!tipiValidi.has(d.tipo)) return `Domanda ${i + 1}: "tipo" deve essere mcq, vero_falso, completamento o testo_libero.`;
     if (!d.testo || !d.testo.trim()) return `Domanda ${i + 1}: "testo" mancante.`;
+    if (d.figura !== undefined) {
+      if (!d.figura || typeof d.figura !== "object" || Array.isArray(d.figura))
+        return `Domanda ${i + 1}: "figura" deve essere un oggetto con "svg" e "alt".`;
+      if (typeof d.figura.svg !== "string" || !d.figura.svg.trim())
+        return `Domanda ${i + 1}: "figura.svg" deve contenere il codice SVG.`;
+      if (typeof d.figura.alt !== "string" || !d.figura.alt.trim())
+        return `Domanda ${i + 1}: "figura.alt" è obbligatorio e deve contenere una descrizione.`;
+    }
     if (d.tipo === "mcq") {
       if (!Array.isArray(d.opzioni) || d.opzioni.length < 2) return `Domanda ${i + 1}: "opzioni" deve avere almeno 2 elementi.`;
       if (!d.rispostaCorretta || !d.opzioni.includes(d.rispostaCorretta)) return `Domanda ${i + 1}: "rispostaCorretta" deve essere identica a una delle opzioni.`;
@@ -849,6 +863,7 @@ function parseQuizJson(text: string): { titolo: string; domande: Domanda[] } | s
 
   const domande: Domanda[] = obj.domande.map((d: any) => {
     const out: Domanda = { tipo: d.tipo, testo: d.testo.trim() };
+    if (d.figura !== undefined) out.figura = { svg: d.figura.svg, alt: d.figura.alt.trim() };
     if (d.tipo === "mcq") {
       out.opzioni = d.opzioni.map(String); out.rispostaCorretta = d.rispostaCorretta;
       if (d.rispostaAttesa?.trim()) out.rispostaAttesa = d.rispostaAttesa.trim();

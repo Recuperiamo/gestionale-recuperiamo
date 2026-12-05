@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import Spinner from "../Spinner";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
-interface Domanda { tipo: TipoDomanda; testo: string; opzioni?: string[]; rispostaCorretta?: string; rispostaAttesa?: string; }
+interface FiguraDomanda { svg: string; alt: string; }
+interface Domanda { tipo: TipoDomanda; testo: string; figura?: FiguraDomanda; opzioni?: string[]; rispostaCorretta?: string; rispostaAttesa?: string; }
 interface Quiz { id: number; titolo: string; domande: Domanda[]; mioTentativo?: Tentativo | null; }
 interface Tentativo {
   id: number; quizId: number; risposte: Record<string, string>;
@@ -21,6 +22,18 @@ const TIPI_LABEL: Record<TipoDomanda, string> = {
 const TIPI_COLOR: Record<TipoDomanda, string> = {
   mcq: "#4f46e5", vero_falso: "#059669", completamento: "#d97706", testo_libero: "#7c3aed",
 };
+
+function QuizFigura({ figura }: { figura?: FiguraDomanda }) {
+  if (!figura || typeof figura.svg !== "string" || !figura.svg.trim() || typeof figura.alt !== "string" || !figura.alt.trim()) return null;
+
+  return (
+    <img
+      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(figura.svg)}`}
+      alt={figura.alt}
+      style={{ display: "block", width: "100%", maxWidth: "100%", height: "auto", objectFit: "contain", margin: "0 auto clamp(12px,1.5vw,20px)" }}
+    />
+  );
+}
 
 // Fluid type scale — clamp(min, preferred, max)
 const F = {
@@ -145,6 +158,7 @@ function RisultatiView({ quiz, tentativo, previewMode }) {
                 <span style={{ fontSize: F.xs, background: `${TIPI_COLOR[d.tipo]}18`, color: TIPI_COLOR[d.tipo], borderRadius: 20, padding: "3px clamp(8px,0.8vw,14px)", fontWeight: 700 }}>{TIPI_LABEL[d.tipo]}</span>
               </div>
               <div style={{ padding: "clamp(12px,1.5vw,20px) clamp(14px,1.8vw,24px)" }}>
+                <QuizFigura figura={d.figura} />
                 <div style={{ fontSize: F.md, fontWeight: 600, color: "#20489a", marginBottom: "clamp(8px,1vw,14px)", lineHeight: 1.4 }}>{d.testo}</div>
                 <div style={{ fontSize: F.base, color: "#374151", marginBottom: esito === "errata" && !isManu ? "clamp(6px,0.7vw,10px)" : 0 }}>
                   <span style={{ color: "#6b7280" }}>La tua risposta: </span>
@@ -354,6 +368,7 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
 
               {/* Body */}
               <div style={{ padding: "clamp(18px,2vw,30px) clamp(18px,2.2vw,32px)" }}>
+                <QuizFigura figura={d.figura} />
                 <div style={{ fontSize: F.md, fontWeight: 700, color: "#1e1b4b", marginBottom: "clamp(16px,2vw,28px)", lineHeight: 1.5 }}>{d.testo}</div>
 
                 {d.tipo === "mcq" && (
