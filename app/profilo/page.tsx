@@ -9,6 +9,8 @@ import { FullPageSpinner } from "../components/Spinner";
 import CalendarioAttivita from "../components/calendario/CalendarioAttivita";
 import Link from "next/link";
 import AttivitaForm from "../components/attivita/AttivitaForm";
+import PannelloStaff from "../components/profilo/PannelloStaff";
+import AccessoLezioniOggi from "../components/profilo/AccessoLezioniOggi";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -462,7 +464,7 @@ export default function ProfiloPage() {
         {/* Header */}
         <div style={{ textAlign: "center", marginBottom: 28 }}>
           <h1 style={{ fontSize: 34, fontWeight: 800, margin: 0, letterSpacing: ".6px" }}>
-            {isAdmin ? "Pannello" : "Il tuo spazio"}
+            {isAdmin ? "Dashboard" : "Il tuo spazio"}
           </h1>
           <p style={{ color: "#64748b", marginTop: 6, fontSize: 16 }}>
             {session.user?.name || session.user?.email}
@@ -497,6 +499,8 @@ export default function ProfiloPage() {
             ))}
           </div>
         )}
+
+        {isAdmin && <PannelloStaff />}
 
         {isAdmin && (
           <section style={{ marginBottom: 32, padding: 18, background: "#fffaf0", border: "1px solid #f3d9a8", borderRadius: 14 }}>
@@ -573,6 +577,10 @@ export default function ProfiloPage() {
             </div>
           )}
         </section>
+
+        {!isAdmin && session.user?.role === "cliente" && (
+          <AccessoLezioniOggi clienteId={session.user?.clienteId} />
+        )}
 
         {/* ── CALENDARIO ── */}
         <section>

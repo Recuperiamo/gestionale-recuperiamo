@@ -10,7 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 const NAV_GROUPS = [
   {
     id: "dashboard", label: "Dashboard",
-    href: "/dashboard", single: true,
+    href: "/profilo", single: true,
   },
   {
     id: "studenti", label: "Studenti",
@@ -172,7 +172,7 @@ export default function Navbar() {
   const isAdmin = role === "admin";
 
   function isActive(href) {
-    if (href === "/dashboard") return pathname === "/" || pathname === "/dashboard";
+    if (href === "/profilo") return pathname === "/" || pathname === "/dashboard" || pathname === "/profilo";
     if (href === "/aula")     return pathname === "/aula" || pathname?.startsWith("/aula/");
     if (href === "/lavagna")  return pathname === "/lavagna" || pathname?.startsWith("/lavagna/");
     return pathname === href || pathname?.startsWith(href + "/");

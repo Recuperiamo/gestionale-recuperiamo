@@ -69,3 +69,5 @@ app/pacchetti-lezioni-sandbox/
 **/tests/
 **/*.test.*
 **/*.spec.*
+!/tests/
+!/tests/profilo.test.js

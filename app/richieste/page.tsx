@@ -15,6 +15,7 @@ export default function RichiestePage() {
   const [richiesteModifica, setRichiesteModifica] = useState([]);
   const [richiesteLavagna, setRichiesteLavagna] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errore, setErrore] = useState("");
   const [tab, setTab] = useState("modifiche"); // "modifiche" | "lavagne"
   const [selectedRichiesta, setSelectedRichiesta] = useState(null);
   const [showModalModifica, setShowModalModifica] = useState(false);
@@ -33,11 +34,14 @@ export default function RichiestePage() {
 
   async function loadRichieste() {
     setLoading(true);
+    setErrore("");
     try {
       // Carica richieste modifica
       const resModifica = await fetch("/api/modifiche");
+      if (!resModifica.ok) throw new Error("Impossibile caricare le richieste di modifica.");
       const dataModifica = await resModifica.json();
-      let richiesteModificaData = Array.isArray(dataModifica.richieste) ? dataModifica.richieste : [];
+      if (!Array.isArray(dataModifica) && !Array.isArray(dataModifica.richieste)) throw new Error("Risposta non valida per le richieste di modifica.");
+      let richiesteModificaData = Array.isArray(dataModifica) ? dataModifica : Array.isArray(dataModifica.richieste) ? dataModifica.richieste : [];
       
       // Filtra per cliente se non admin
       if (isCliente && session?.user?.clienteId) {
@@ -50,6 +54,7 @@ export default function RichiestePage() {
 
       // Carica richieste lavagna
       const resLavagna = await fetch("/api/richieste-lavagna");
+      if (!resLavagna.ok) throw new Error("Impossibile caricare le richieste di lavagna.");
       const dataLavagna = await resLavagna.json();
       let richiesteLavagnaData = Array.isArray(dataLavagna.richieste) ? dataLavagna.richieste : [];
       
@@ -62,7 +67,7 @@ export default function RichiestePage() {
       
       setRichiesteLavagna(richiesteLavagnaData);
     } catch (e) {
-      console.error(e);
+      setErrore(e.message || "Impossibile caricare le richieste.");
     } finally {
       setLoading(false);
     }
@@ -132,7 +137,13 @@ export default function RichiestePage() {
       <Navbar />
       <main style={mainStyle}>
         <h1 style={titleStyle}>Gestione Richieste</h1>
+        {errore && (
+          <div role="alert" style={{ color: "#b91c1c", marginBottom: 16 }}>
+            {errore} <button type="button" onClick={loadRichieste} style={{ textDecoration: "underline" }}>Riprova</button>
+          </div>
+        )}
 
+        {!errore && <>
         <div style={tabContainerStyle}>
           <button
             onClick={() => setTab("modifiche")}
@@ -235,6 +246,7 @@ export default function RichiestePage() {
             </div>
           </div>
         )}
+        </>}
       </main>
 
       {showModalModifica && selectedRichiesta && (

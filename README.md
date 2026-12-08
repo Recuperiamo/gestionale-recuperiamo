@@ -19,6 +19,20 @@ Applicazione web per la gestione dei pacchetti ore, clienti e attività, svilupp
 
 ---
 
+## Pannello e accesso alle lezioni
+
+La home e `/dashboard` rimandano a `/profilo`. Per lo staff il pannello riunisce
+azioni rapide, richieste di modifica aperte, pacchetti attivi con poche ore,
+prossime lezioni, quiz da correggere, note e calendario. I pacchetti sono segnalati alla soglia
+personalizzata, oppure sotto 4 ore se non è impostata una soglia positiva.
+
+Per il cliente, tra note e calendario compaiono le lezioni del giorno corrente
+nel fuso orario di Roma, con accessi a videolezione, lavagna della lezione e
+aula. Le lezioni cancellate sono escluse e ogni accesso scompare al termine
+della rispettiva lezione. Se non è configurato un link video, viene indicato.
+
+---
+
 ## Struttura della repository
 
 Consulta **MAPPA_STRUTTURA_PROGETTO.md** per la struttura aggiornata e completa del progetto.
