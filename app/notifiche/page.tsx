@@ -21,6 +21,20 @@ function vapidKey(value: string) {
   return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 }
 
+async function serviceWorkerPronto() {
+  let timeout: number | undefined;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<never>((_, reject) => {
+        timeout = window.setTimeout(() => reject(new Error("Il browser non ha completato la preparazione delle notifiche. Ricarica la pagina e riprova.")), 15000);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export default function NotifichePage() {
   const { data: session, status } = useSession();
   const router = useRouter();
@@ -106,7 +120,8 @@ export default function NotifichePage() {
       const permission = await Notification.requestPermission();
       if (permission === "denied") throw new Error("Il permesso per le notifiche è bloccato. Controlla browser e dispositivo.");
       if (permission !== "granted") throw new Error("Il permesso non è stato concesso. Riprova e consenti le notifiche.");
-      const registration = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.register("/sw.js");
+      const registration = await serviceWorkerPronto();
       const subscription = await registration.pushManager.getSubscription() ||
         await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKey(key) });
       const res = await fetch("/api/notifiche/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(subscription.toJSON()) });

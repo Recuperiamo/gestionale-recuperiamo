@@ -411,7 +411,7 @@ describe("Registrazione dell'avvio", () => {
 
   describe("Aiuto e attivazione delle push", () => {
     const React = require("react");
-    const { render, screen, fireEvent, cleanup } = require("@testing-library/react");
+    const { render, screen, fireEvent, cleanup, waitFor, act } = require("@testing-library/react");
     const diagnostica = loadModule("app/lib/diagnosticaPush.ts", {});
     const AiutoNotifiche = loadModule("app/components/notifiche/AiutoNotifiche.tsx", {
       "../../lib/diagnosticaPush": diagnostica,
@@ -444,11 +444,13 @@ describe("Registrazione dell'avvio", () => {
       Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Windows NT 10.0) Chrome/120" });
       Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
       Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 0 });
+      const registration = { pushManager: {
+        getSubscription: async () => ({ endpoint: "https://fcm.googleapis.com/test", toJSON: () => ({}) }),
+      } };
       Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {
         getRegistration: jest.fn().mockResolvedValue(undefined),
-        register: jest.fn().mockResolvedValue({ pushManager: {
-          getSubscription: async () => ({ endpoint: "https://fcm.googleapis.com/test", toJSON: () => ({}) }),
-        } }),
+        register: jest.fn().mockResolvedValue(registration),
+        ready: Promise.resolve(registration),
       } });
       window.fetch = jest.fn(async url => url === "/api/notifiche"
         ? { ok: true, json: async () => ({ notifiche: [] }) }
@@ -614,7 +616,7 @@ describe("Registrazione dell'avvio", () => {
       expect(await screen.findByText(/permesso per le notifiche è bloccato/i)).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText("Dispositivo"), { target: { value: "android" } });
       fireEvent.change(screen.getByLabelText("Browser"), { target: { value: "brave" } });
-      expect(screen.getByText(/In Brave apri menu/)).toBeInTheDocument();
+      expect(screen.getByText(/In Brave apri Impostazioni/)).toBeInTheDocument();
       expect(screen.getByText(/Impostazioni Android → App → Brave/)).toBeInTheDocument();
     });
 
@@ -659,6 +661,23 @@ describe("Registrazione dell'avvio", () => {
       render(React.createElement(Page));
       fireEvent.click(await screen.findByRole("button", { name: "Attiva su questo dispositivo" }));
       expect(await screen.findByText("Notifiche push non ancora configurate.")).toBeInTheDocument();
+    });
+
+    test("aspetta un service worker attivo prima di iscriversi alle push", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      let attiva;
+      const ready = new Promise(resolve => { attiva = resolve; });
+      const getSubscription = jest.fn().mockResolvedValue({ endpoint: "https://fcm.googleapis.com/test", toJSON: () => ({}) });
+      const registration = { pushManager: { getSubscription } };
+      navigator.serviceWorker.register.mockResolvedValue(registration);
+      navigator.serviceWorker.ready = ready;
+      render(React.createElement(Page));
+      fireEvent.click(await screen.findByRole("button", { name: "Attiva su questo dispositivo" }));
+      await waitFor(() => expect(navigator.serviceWorker.register).toHaveBeenCalledWith("/sw.js"));
+      expect(getSubscription).not.toHaveBeenCalled();
+      await act(async () => { attiva(registration); await ready; });
+      expect(await screen.findByText("Notifiche push non ancora configurate.")).toBeInTheDocument();
+      expect(getSubscription).toHaveBeenCalledTimes(1);
     });
 
     test("non attribuisce con certezza al permesso un errore generico del browser", async () => {

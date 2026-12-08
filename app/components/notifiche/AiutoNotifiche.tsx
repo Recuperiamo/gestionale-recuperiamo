@@ -27,8 +27,9 @@ function browserValido(value: string): value is BrowserPush {
 function istruzioniBrowser(sistema: SistemaPush, browser: BrowserPush): string {
   if (sistema === "ios") return "Nell'app aggiunta alla schermata Home, premi Attiva e consenti le notifiche quando richiesto. Se erano state bloccate, controlla le impostazioni del dispositivo indicate sotto.";
   if (sistema === "windows" && browser === "duckduckgo") return "DuckDuckGo per Windows può non supportare le push: prova ad attivarle in Microsoft Edge o Chrome. Puoi continuare a consultare le notifiche nella piattaforma anche su DuckDuckGo.";
+  if (browser === "brave") return `In Brave ${sistema === "android" ? "apri Impostazioni → Impostazioni sito → Notifiche e consenti questo sito" : "controlla i permessi di questo sito"}. In Impostazioni → Privacy e sicurezza verifica anche «Usa i servizi Google per i messaggi push»: se scegli di attivarla, riavvia Brave e riprova.`;
   if (sistema === "android") {
-    if (browser === "brave" || browser === "chrome")
+    if (browser === "chrome")
       return `In ${browserLabels[browser]} apri menu ⋮ → Impostazioni → Impostazioni sito → Notifiche. Consenti le notifiche e sblocca questo sito, se presente tra quelli bloccati.`;
     return "Nelle impostazioni del browser cerca Permessi sito o Notifiche e consenti le notifiche per questo sito.";
   }
