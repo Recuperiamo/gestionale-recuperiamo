@@ -37,7 +37,7 @@ export default function NotifichePage() {
   useEffect(() => {
     if (status === "unauthenticated") router.replace("/signin");
     if (status !== "authenticated") return;
-    if (session?.user?.role !== "cliente") { router.replace("/profilo"); return; }
+    if (!["cliente", "admin", "operatore"].includes(session?.user?.role || "")) { router.replace("/profilo"); return; }
     fetch("/api/notifiche", { cache: "no-store" })
       .then(async r => { if (!r.ok) throw new Error("Impossibile caricare le notifiche."); return r.json(); })
       .then(data => { if (!Array.isArray(data.notifiche)) throw new Error("Risposta non valida."); setItems(data.notifiche); setHasMore(data.notifiche.length === 100); })
@@ -158,7 +158,7 @@ export default function NotifichePage() {
   }
 
   if (status === "loading" || loading) return <FullPageSpinner text="Carico le notifiche..." />;
-  if (!session || session.user?.role !== "cliente") return null;
+  if (!session || !["cliente", "admin", "operatore"].includes(session.user?.role || "")) return null;
   return (
     <div style={{ minHeight: "100vh", background: "#f5f8ff" }}>
       <Navbar />

@@ -4,6 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import { authOptions } from "../../../auth/[...nextauth]/authOptions";
 import { prisma } from "../../../../lib/prisma";
 import { studentePuoAccedereQuiz } from "../../../../lib/quizAccess";
+import { creaNotificheStaffQuiz, inviaPushStaffSenzaInterrompere } from "../../../../lib/notifiche";
 
 const db: PrismaClient = prisma;
 
@@ -17,10 +18,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Test non valido" }, { status: 400 });
   if (!await studentePuoAccedereQuiz(quizId, clienteId))
     return NextResponse.json({ error: "Non autorizzato" }, { status: 403 });
-  await db.avvioQuiz.upsert({
-    where: { quizId_clienteId: { quizId, clienteId } },
-    create: { quizId, clienteId },
-    update: {},
+  const evento = await db.$transaction(async tx => {
+    const result = await tx.avvioQuiz.createMany({ data: [{ quizId, clienteId }], skipDuplicates: true });
+    if (!result.count) return null;
+    return creaNotificheStaffQuiz(tx, quizId, clienteId, "quiz_avviato");
   });
+  if (evento) await inviaPushStaffSenzaInterrompere(evento);
   return NextResponse.json({ ok: true });
 }

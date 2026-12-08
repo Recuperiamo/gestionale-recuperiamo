@@ -6,6 +6,12 @@ Lo studente trova le notifiche nella campanella e può attivare le push per cias
 
 Le push distinguono l'assegnazione di un test, l'assegnazione di una lezione e il caricamento di materiale, senza mostrare nomi o dettagli dei contenuti. La pagina Notifiche include una guida per controllare i permessi del browser e del dispositivo; il rilevamento è indicativo e le scelte possono essere corrette manualmente. Le push sono disponibili anche su PC e tablet con browser compatibile.
 
+Anche admin e operatori hanno una campanella e possono attivare le push per dispositivo. Ricevono un avviso quando uno studente inizia un test (prima risposta o allegato) e quando lo consegna; gli avvisi contengono il nome dello studente e il titolo del test anche nelle push, quindi possono essere visibili sulla schermata di blocco. Le notifiche in piattaforma sono personali e aprono il test relativo. La modifica di una consegna esistente non genera un'altra notifica; dopo l'azzeramento, un nuovo avvio e una nuova consegna vengono notificati nuovamente. Non vengono creati avvisi retroattivi.
+
+Un browser condiviso può avere una sola iscrizione push per questa piattaforma: se un altro account attiva le push nello stesso browser, l'iscrizione passa al nuovo account. Le notifiche già salvate restano personali.
+
+DuckDuckGo su Windows potrebbe non supportare le push; in caso di problemi si può usare Edge o Chrome per attivarle, continuando a leggere le notifiche nella piattaforma anche su DuckDuckGo.
+
 Nella scheda Test dell'aula e nei risultati per lo staff, i test sono distinti in **Da iniziare**, **In corso**, **In attesa di correzione** e **Concluso**. Un test passa in corso alla prima risposta o al primo allegato; lo stato è visibile allo staff, ma la bozza delle risposte rimane solo nel browser usato dallo studente. Gli avvii precedenti all'introduzione di questa funzione non sono ricostruibili finché lo studente non riapre una bozza locale.
 
 Le notifiche in piattaforma sono salvate insieme alle assegnazioni o ai metadati dei file. Le push vengono inviate successivamente, senza coda né nuovi tentativi automatici: un errore viene registrato e segnalato allo staff, ma la notifica rimane consultabile nella piattaforma. Se il browser non è iscritto non viene inviata alcuna push.

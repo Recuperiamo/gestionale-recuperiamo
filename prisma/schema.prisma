@@ -26,6 +26,8 @@ model User {
   passwordResetReviews  PasswordResetRequest[] @relation("UserPasswordResetReviews")
   programmiCreati       Programma[]
   note                  Nota[]
+  notificheStaff        NotificaStaff[]
+  pushSubscriptions     PushSubscription[]
 }
 
 model Role {
@@ -589,14 +591,31 @@ model NotificaStudente {
 
 model PushSubscription {
   id        Int      @id @default(autoincrement())
-  clienteId Int
+  clienteId Int?
+  userId    Int?
   endpoint  String   @unique
   p256dh    String
   auth      String
   createdAt DateTime @default(now())
-  cliente   Client   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  cliente   Client?  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([clienteId])
+  @@index([userId])
+}
+
+model NotificaStaff {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  tipo      String
+  titolo    String
+  messaggio String
+  link      String
+  lettaAt   DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model QuizLezione {

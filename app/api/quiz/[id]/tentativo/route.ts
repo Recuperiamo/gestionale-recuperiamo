@@ -5,6 +5,7 @@ import { authOptions } from '../../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { studentePuoAccedereQuiz } from '../../../../lib/quizAccess'
 import { isDomandaManuale } from '../../../../lib/statoQuiz'
+import { creaNotificheStaffQuiz, inviaPushStaffSenzaInterrompere } from '../../../../lib/notifiche'
 
 const prisma = new PrismaClient()
 
@@ -96,16 +97,23 @@ export async function POST(req, { params }) {
   const domande = quiz.domande as any[]
   const { corrette, totaleAuto, hasManual, punteggio } = calcolaPunteggio(domande, risposte)
 
-  const tentativo = await prisma.tentativoQuiz.create({
-    data: {
-      quizId,
-      clienteId,
-      risposte,
-      punteggio: hasManual ? null : punteggio,
-      totaleAutomatico: totaleAuto,
-      ...(allegati.length ? { allegati } : {}),
-    },
+  const { tentativo, evento } = await prisma.$transaction(async tx => {
+    const tentativo = await tx.tentativoQuiz.create({
+      data: {
+        quizId,
+        clienteId,
+        risposte,
+        punteggio: hasManual ? null : punteggio,
+        totaleAutomatico: totaleAuto,
+        ...(allegati.length ? { allegati } : {}),
+      },
+    })
+    const evento = session.user?.role === 'cliente'
+      ? await creaNotificheStaffQuiz(tx, quizId, clienteId, 'quiz_consegnato')
+      : null
+    return { tentativo, evento }
   })
+  if (evento) await inviaPushStaffSenzaInterrompere(evento)
   return NextResponse.json({ ...tentativo, corrette, totaleAuto }, { status: 201 })
 }
 

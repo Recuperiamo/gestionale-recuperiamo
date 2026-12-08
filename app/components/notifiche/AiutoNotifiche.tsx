@@ -10,7 +10,7 @@ declare global {
 }
 
 const browserLabels: Record<BrowserPush, string> = {
-  brave: "Brave", chrome: "Chrome", edge: "Edge", firefox: "Firefox", safari: "Safari", altro: "Altro / non so",
+  brave: "Brave", chrome: "Chrome", duckduckgo: "DuckDuckGo", edge: "Edge", firefox: "Firefox", safari: "Safari", altro: "Altro / non so",
 };
 const sistemaLabels: Record<SistemaPush, string> = {
   ios: "iPhone / iPad", android: "Android", windows: "Windows", macos: "Mac", altro: "Altro / non so",
@@ -26,6 +26,7 @@ function browserValido(value: string): value is BrowserPush {
 
 function istruzioniBrowser(sistema: SistemaPush, browser: BrowserPush): string {
   if (sistema === "ios") return "Nell'app aggiunta alla schermata Home, premi Attiva e consenti le notifiche quando richiesto. Se erano state bloccate, controlla le impostazioni del dispositivo indicate sotto.";
+  if (sistema === "windows" && browser === "duckduckgo") return "DuckDuckGo per Windows può non supportare le push: prova ad attivarle in Microsoft Edge o Chrome. Puoi continuare a consultare le notifiche nella piattaforma anche su DuckDuckGo.";
   if (sistema === "android") {
     if (browser === "brave" || browser === "chrome")
       return `In ${browserLabels[browser]} apri menu ⋮ → Impostazioni → Impostazioni sito → Notifiche. Consenti le notifiche e sblocca questo sito, se presente tra quelli bloccati.`;

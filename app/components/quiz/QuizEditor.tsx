@@ -977,6 +977,9 @@ export default function QuizEditor({
       !quizzes.some(quiz => quiz.id === initialQuizId)
     ) return;
     initialQuizOpened.current = initialQuizId;
+    const quiz = quizzes.find(item => item.id === initialQuizId);
+    const materia = quiz?.lezioni?.[0]?.lezione?.materia || "__senza__";
+    setExpandedMaterie(previous => new Set(previous).add(materia));
     loadTentativi(initialQuizId);
   }, [initialQuizId, loading, quizzes]);
 

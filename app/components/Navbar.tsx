@@ -315,7 +315,7 @@ export default function Navbar() {
         </button>
 
         {/* ── User menu ── */}
-        {session && role === "cliente" && <NotificationBell />}
+        {session && (role === "cliente" || isStaff) && <NotificationBell />}
         {session && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, position: "relative", flexShrink: 0 }}>
             <button

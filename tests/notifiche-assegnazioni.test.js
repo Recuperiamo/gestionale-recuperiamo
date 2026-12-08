@@ -128,12 +128,18 @@ describe("Assegnazione manuale dei test", () => {
         count: jest.fn().mockResolvedValue(0),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
+      notificaStaff: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
     };
     const route = loadModule("app/api/notifiche/route.ts", {
       "next/server": { NextResponse: response },
       "next-auth": { getServerSession: async () => session },
       "../auth/[...nextauth]/authOptions": { authOptions: {} },
       "../../lib/prisma": { prisma: db },
+      "../../lib/destinatarioNotifiche": loadModule("app/lib/destinatarioNotifiche.ts", {}),
     });
 
     test("limita lettura e aggiornamento al proprio account", async () => {
@@ -147,6 +153,16 @@ describe("Assegnazione manuale dei test", () => {
       }));
       session = { user: { role: "admin" } };
       expect((await route.GET({ url: "https://example.test/api/notifiche" })).status).toBe(401);
+    });
+
+    test("lo staff legge e aggiorna solo le proprie notifiche", async () => {
+      session = { user: { role: "operatore", id: "25" } };
+      await route.GET({ url: "https://example.test/api/notifiche" });
+      expect(db.notificaStaff.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 25 } }));
+      await route.PATCH({ json: async () => ({ id: 12 }) });
+      expect(db.notificaStaff.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 12, userId: 25, lettaAt: null },
+      }));
     });
   });
   const request = ids => ({ json: async () => ({ clienteIds: ids }) });
@@ -216,13 +232,17 @@ describe("Stato dei test", () => {
 describe("Registrazione dell'avvio", () => {
   let session;
   const access = jest.fn();
-  const upsert = jest.fn().mockResolvedValue({});
+  const createMany = jest.fn();
+  const crea = jest.fn().mockResolvedValue({ userIds: [1, 2], messaggio: "Test" });
+  const push = jest.fn().mockResolvedValue(undefined);
+  const tx = { avvioQuiz: { createMany } };
   const route = loadModule("app/api/quiz/[id]/avvio/route.ts", {
     "next/server": { NextResponse: response },
     "next-auth": { getServerSession: async () => session },
     "../../../auth/[...nextauth]/authOptions": { authOptions: {} },
-    "../../../../lib/prisma": { prisma: { avvioQuiz: { upsert } } },
+    "../../../../lib/prisma": { prisma: { $transaction: fn => fn(tx) } },
     "../../../../lib/quizAccess": { studentePuoAccedereQuiz: access },
+    "../../../../lib/notifiche": { creaNotificheStaffQuiz: crea, inviaPushStaffSenzaInterrompere: push },
   });
 
   test("la correzione include le domande di completamento a valutazione manuale", async () => {
@@ -280,7 +300,9 @@ describe("Registrazione dell'avvio", () => {
   beforeEach(() => {
     session = { user: { role: "cliente", clienteId: 7 } };
     access.mockReset();
-    upsert.mockClear();
+    createMany.mockReset().mockResolvedValue({ count: 1 });
+    crea.mockClear();
+    push.mockClear();
   });
 
   test("nega l'avvio di test non assegnati o a utenti staff", async () => {
@@ -288,17 +310,18 @@ describe("Registrazione dell'avvio", () => {
     expect((await route.POST({}, params)).status).toBe(403);
     session.user.role = "admin";
     expect((await route.POST({}, params)).status).toBe(401);
-    expect(upsert).not.toHaveBeenCalled();
+    expect(createMany).not.toHaveBeenCalled();
   });
 
   test("registra soltanto l'avvio dell'utente autorizzato senza modificare la data iniziale", async () => {
     access.mockResolvedValue(true);
     expect((await route.POST({}, params)).status).toBe(200);
-    expect(upsert).toHaveBeenCalledWith({
-      where: { quizId_clienteId: { quizId: 4, clienteId: 7 } },
-      create: { quizId: 4, clienteId: 7 },
-      update: {},
-    });
+    expect(createMany).toHaveBeenCalledWith({ data: [{ quizId: 4, clienteId: 7 }], skipDuplicates: true });
+    expect(crea).toHaveBeenCalledWith(tx, 4, 7, "quiz_avviato");
+    createMany.mockResolvedValue({ count: 0 });
+    await route.POST({}, params);
+    expect(crea).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledTimes(1);
   });
 
   describe("Personalizzazione delle push", () => {
@@ -407,6 +430,7 @@ describe("Registrazione dell'avvio", () => {
     let publicKey;
 
     beforeEach(() => {
+      session.user.role = "cliente";
       saved = [
         [window, "isSecureContext"], [window, "matchMedia"], [window, "PushManager"], [window, "Notification"],
         [window, "fetch"], [navigator, "serviceWorker"], [navigator, "userAgent"], [navigator, "platform"], [navigator, "maxTouchPoints"],
@@ -431,6 +455,148 @@ describe("Registrazione dell'avvio", () => {
         : { ok: false, json: async () => ({ error: "Notifiche push non ancora configurate." }) });
     });
 
+    describe("Notifiche staff per i test", () => {
+      const sendNotification = jest.fn().mockResolvedValue({});
+      const findMany = jest.fn().mockResolvedValue([{ id: 8, endpoint: "https://fcm.googleapis.com/test", p256dh: "key", auth: "auth" }]);
+      const notifiche = loadModule("app/lib/notifiche.ts", {
+        "./prisma": { prisma: { pushSubscription: { findMany, deleteMany: jest.fn() } } },
+        "web-push": { setVapidDetails: jest.fn(), sendNotification },
+      });
+      const tx = {
+        quiz: { findUniqueOrThrow: async () => ({ titolo: "Fisica" }) },
+        client: { findUniqueOrThrow: async () => ({ nome: "Anna", cognome: "Test", nomeReferente: "Referente" }) },
+        user: { findMany: jest.fn().mockResolvedValue([{ id: 10 }, { id: 11 }]) },
+        notificaStaff: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
+      };
+
+      test.each([
+        ["quiz_avviato", "Test iniziato", "Anna Test ha iniziato il test Fisica."],
+        ["quiz_consegnato", "Test consegnato", "Anna Test ha consegnato il test Fisica."],
+      ])("crea una notifica %s per ogni membro dello staff", async (tipo, titolo, messaggio) => {
+        const result = await notifiche.creaNotificheStaffQuiz(tx, 4, 7, tipo);
+        expect(tx.user.findMany).toHaveBeenLastCalledWith({
+          where: { role: { name: { in: ["admin", "operatore"] } } }, select: { id: true },
+        });
+        expect(tx.notificaStaff.createMany).toHaveBeenLastCalledWith({
+          data: [10, 11].map(userId => ({ userId, tipo, titolo, messaggio, link: "/quiz?quizId=4" })),
+        });
+        expect(result).toEqual({ userIds: [10, 11], messaggio });
+      });
+
+      test("la push staff contiene i dettagli e raggiunge solo utenti staff", async () => {
+        const keys = ["NEXT_PUBLIC_VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+        const old = keys.map(key => process.env[key]);
+        try {
+          keys.forEach(key => { process.env[key] = "test"; });
+          await notifiche.inviaPushStaff([10, 11], "Anna Test ha iniziato il test Fisica.");
+          expect(findMany).toHaveBeenLastCalledWith({
+            where: { userId: { in: [10, 11] }, user: { role: { name: { in: ["admin", "operatore"] } } } },
+          });
+          expect(JSON.parse(sendNotification.mock.calls.at(-1)[1]).body).toBe("Anna Test ha iniziato il test Fisica.");
+        } finally {
+          keys.forEach((key, index) => {
+            if (old[index] === undefined) delete process.env[key];
+            else process.env[key] = old[index];
+          });
+        }
+      });
+
+      test("un errore push viene registrato senza annullare la notifica salvata", async () => {
+        const log = jest.spyOn(console, "error").mockImplementation(() => {});
+        findMany.mockRejectedValueOnce(new Error("Database non disponibile"));
+        await expect(notifiche.inviaPushStaffSenzaInterrompere({ userIds: [10], messaggio: "Test" })).resolves.toBeUndefined();
+        expect(log).toHaveBeenCalledWith(expect.stringContaining("restano disponibili in piattaforma"), expect.any(Error));
+        log.mockRestore();
+      });
+
+      test("la prima consegna crea la notifica nella transazione, senza rinotificare un tentativo esistente", async () => {
+        let existing = null;
+        const crea = jest.fn().mockResolvedValue({ userIds: [10], messaggio: "Consegnato" });
+        const push = jest.fn().mockResolvedValue(undefined);
+        const prisma = {
+          quiz: { findUnique: async () => ({ domande: [{ tipo: "mcq", rispostaCorretta: "a" }], lezioni: [] }) },
+          tentativoQuiz: { findUnique: async () => existing },
+          $transaction: async fn => fn({ tentativoQuiz: { create: async ({ data }) => { existing = { id: 5, ...data }; return existing; } } }),
+        };
+        const route = loadModule("app/api/quiz/[id]/tentativo/route.ts", {
+          "next/server": { NextResponse: response },
+          "next-auth": { getServerSession: async () => ({ user: { role: "cliente", clienteId: 7 } }) },
+          "../../../auth/[...nextauth]/authOptions": { authOptions: {} },
+          "@prisma/client": { PrismaClient: function () { return prisma; } },
+          "../../../../lib/quizAccess": { studentePuoAccedereQuiz: async () => true },
+          "../../../../lib/statoQuiz": loadModule("app/lib/statoQuiz.ts", {}),
+          "../../../../lib/notifiche": { creaNotificheStaffQuiz: crea, inviaPushStaffSenzaInterrompere: push },
+        });
+        const request = { json: async () => ({ risposte: { 0: "a" } }) };
+        const params = { params: Promise.resolve({ id: "4" }) };
+        expect((await route.POST(request, params)).status).toBe(201);
+        expect(crea).toHaveBeenCalledWith(expect.anything(), 4, 7, "quiz_consegnato");
+        expect((await route.POST(request, params)).status).toBe(409);
+        expect(crea).toHaveBeenCalledTimes(1);
+        expect(push).toHaveBeenCalledTimes(1);
+      });
+
+      test("un tentativo creato dallo staff non genera una notifica di consegna studente", async () => {
+        const crea = jest.fn();
+        const push = jest.fn();
+        const prisma = {
+          quiz: { findUnique: async () => ({ domande: [], lezioni: [] }) },
+          tentativoQuiz: { findUnique: async () => null },
+          $transaction: fn => fn({ tentativoQuiz: { create: async () => ({ id: 1 }) } }),
+        };
+        const route = loadModule("app/api/quiz/[id]/tentativo/route.ts", {
+          "next/server": { NextResponse: response },
+          "next-auth": { getServerSession: async () => ({ user: { role: "admin", clienteId: 7 } }) },
+          "../../../auth/[...nextauth]/authOptions": { authOptions: {} },
+          "@prisma/client": { PrismaClient: function () { return prisma; } },
+          "../../../../lib/quizAccess": { studentePuoAccedereQuiz: async () => true },
+          "../../../../lib/statoQuiz": loadModule("app/lib/statoQuiz.ts", {}),
+          "../../../../lib/notifiche": { creaNotificheStaffQuiz: crea, inviaPushStaffSenzaInterrompere: push },
+        });
+        expect((await route.POST({ json: async () => ({ risposte: {} }) }, { params: Promise.resolve({ id: "4" }) })).status).toBe(201);
+        expect(crea).not.toHaveBeenCalled();
+        expect(push).not.toHaveBeenCalled();
+      });
+    });
+
+    test("una sottoscrizione push cambia proprietario senza restare associata allo studente", async () => {
+      let session = { user: { role: "operatore", id: "25" } };
+      const upsert = jest.fn();
+      const findMany = jest.fn().mockResolvedValue([]);
+      const deleteMany = jest.fn();
+      const route = loadModule("app/api/notifiche/push/route.ts", {
+        "next/server": { NextResponse: response },
+        "next-auth": { getServerSession: async () => session },
+        "../../auth/[...nextauth]/authOptions": { authOptions: {} },
+        "../../../lib/prisma": { prisma: { pushSubscription: { upsert, findMany, deleteMany } } },
+        "../../../lib/destinatarioNotifiche": loadModule("app/lib/destinatarioNotifiche.ts", {}),
+      });
+      const keys = ["NEXT_PUBLIC_VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
+      const old = keys.map(key => process.env[key]);
+      try {
+        keys.forEach(key => { process.env[key] = "test"; });
+        const data = { endpoint: "https://fcm.googleapis.com/test", keys: { p256dh: "key", auth: "auth" } };
+        expect((await route.POST({ json: async () => data })).status).toBe(200);
+        expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
+          update: { clienteId: null, userId: 25, p256dh: "key", auth: "auth" },
+        }));
+        await route.GET();
+        expect(findMany).toHaveBeenCalledWith({ where: { clienteId: null, userId: 25 }, select: { endpoint: true } });
+        session = { user: { role: "cliente", clienteId: 7 } };
+        await route.POST({ json: async () => data });
+        expect(upsert).toHaveBeenLastCalledWith(expect.objectContaining({
+          update: { clienteId: 7, userId: null, p256dh: "key", auth: "auth" },
+        }));
+        await route.DELETE({ json: async () => ({ endpoint: data.endpoint }) });
+        expect(deleteMany).toHaveBeenCalledWith({ where: { clienteId: 7, userId: null, endpoint: data.endpoint } });
+      } finally {
+        keys.forEach((key, index) => {
+          if (old[index] === undefined) delete process.env[key];
+          else process.env[key] = old[index];
+        });
+      }
+    });
+
     afterEach(() => {
       cleanup();
       for (const [object, key, descriptor] of saved) {
@@ -450,6 +616,20 @@ describe("Registrazione dell'avvio", () => {
       fireEvent.change(screen.getByLabelText("Browser"), { target: { value: "brave" } });
       expect(screen.getByText(/In Brave apri menu/)).toBeInTheDocument();
       expect(screen.getByText(/Impostazioni Android → App → Brave/)).toBeInTheDocument();
+    });
+
+    test("rende la pagina notifiche disponibile anche allo staff", async () => {
+      session.user.role = "operatore";
+      render(React.createElement(Page));
+      expect(await screen.findByRole("heading", { name: "Notifiche" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Attiva su questo dispositivo" })).toBeInTheDocument();
+    });
+
+    test("suggerisce un'alternativa per DuckDuckGo su Windows", async () => {
+      render(React.createElement(Page));
+      fireEvent.click(await screen.findByRole("button", { name: "Hai bisogno di aiuto?" }));
+      fireEvent.change(screen.getByLabelText("Browser"), { target: { value: "duckduckgo" } });
+      expect(screen.getByText(/DuckDuckGo per Windows può non supportare le push/)).toBeInTheDocument();
     });
 
     test("spiega il requisito HTTPS senza proporre l'attivazione", async () => {
@@ -487,6 +667,28 @@ describe("Registrazione dell'avvio", () => {
       render(React.createElement(Page));
       fireEvent.click(await screen.findByRole("button", { name: "Attiva su questo dispositivo" }));
       expect(await screen.findByText(/Il browser non ha consentito l'attivazione/)).toBeInTheDocument();
+    });
+
+    test.each([
+      ["Fisica", [{ lezione: { id: 2, titolo: "Lezione", materia: "Fisica" } }]],
+      ["Senza lezione collegata", []],
+    ])("il collegamento alla notifica apre il test nel gruppo %s", async (_gruppo, lezioni) => {
+      const Editor = loadModule("app/components/quiz/QuizEditor.tsx", {
+        "./QuizPlayer": { __esModule: true, default: () => null },
+        "./AssegnaQuizModal": { __esModule: true, default: () => null },
+        "./StatiStudenti": { __esModule: true, default: () => React.createElement("div", null, "Stati studenti aperti") },
+        "../Spinner": { __esModule: true, default: () => null },
+        "./inlineMath": { renderInlineMathHtml: value => value },
+      }).default;
+      window.fetch = jest.fn(async url => ({
+        ok: true,
+        json: async () => url === "/api/quiz"
+          ? [{ id: 4, titolo: "Test di prova", domande: [], lezioni, _count: { tentativi: 0 } }]
+          : [],
+      }));
+      render(React.createElement(Editor, { lezioni: [], initialQuizId: 4 }));
+      expect(await screen.findByText("Test di prova")).toBeInTheDocument();
+      expect(await screen.findByText("Stati studenti aperti")).toBeInTheDocument();
     });
   });
 });
