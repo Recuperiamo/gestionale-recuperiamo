@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
+import { assegnazioneQuizManualeAttiva } from '../../../lib/quizAccess'
 
 const prisma = new PrismaClient()
 
@@ -24,6 +25,25 @@ export async function GET(req) {
   } else {
     clienteId = Number(session.user?.clienteId)
     if (!clienteId) return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
+  }
+
+  if (await assegnazioneQuizManualeAttiva()) {
+    const assegnazioniQuiz = await prisma.assegnazioneQuiz.findMany({
+      where: { clienteId },
+      include: { quiz: { include: {
+        tentativi: {
+          where: { clienteId },
+          select: { id: true, punteggio: true, completatoAt: true, correzioneManuale: true },
+        },
+      } } },
+      orderBy: { createdAt: 'desc' },
+    })
+    return NextResponse.json(assegnazioniQuiz.length ? [{
+      lezione: { id: 0, titolo: 'Test assegnati', materia: 'Test' },
+      quizzes: assegnazioniQuiz.map(({ quiz: q }) => ({
+        id: q.id, titolo: q.titolo, numeroDomande: (q.domande as any[]).length, tentativo: q.tentativi[0] || null,
+      })),
+    }] : [])
   }
 
   // Lezioni assegnate allo studente → quiz collegati via QuizLezione

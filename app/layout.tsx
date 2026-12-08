@@ -13,7 +13,8 @@ export const viewport = {
 export const metadata = {
   title: 'Recuperiamo',
   description: 'Gestionale Recuperiamo — lezioni, quiz e pacchetti ore',
-  icons: { icon: '/icon.svg' },
+  icons: { icon: '/icon.svg', apple: '/icon-192.png' },
+  appleWebApp: { capable: true, title: 'Recuperiamo', statusBarStyle: 'default' },
 };
 
 export default function RootLayout({ children }) {

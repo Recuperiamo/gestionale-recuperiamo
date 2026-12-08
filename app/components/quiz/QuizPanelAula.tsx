@@ -27,19 +27,23 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
 }) {
   const [gruppi, setGruppi] = useState<GruppoLezione[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errore, setErrore] = useState("");
   const [quizAperto, setQuizAperto] = useState<number | null>(null);
 
   function load() {
     setLoading(true);
+    setErrore("");
     fetch(`/api/quiz/overview?clienteId=${clienteId}`, { credentials: "include" })
-      .then(r => r.json())
-      .then(d => setGruppi(Array.isArray(d) ? d : []))
+      .then(r => { if (!r.ok) throw new Error("Impossibile caricare i test."); return r.json(); })
+      .then(d => { if (!Array.isArray(d)) throw new Error("Risposta non valida."); setGruppi(d); })
+      .catch(e => setErrore(e.message || "Impossibile caricare i test."))
       .finally(() => setLoading(false));
   }
 
   useEffect(() => { load(); }, [clienteId]);
 
   if (loading) return <Spinner text="Carico i test..." />;
+  if (errore) return <div role="alert">{errore} <button type="button" onClick={load}>Riprova</button></div>;
 
   if (quizAperto !== null) {
     return (

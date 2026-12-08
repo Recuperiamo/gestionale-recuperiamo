@@ -71,3 +71,4 @@ app/pacchetti-lezioni-sandbox/
 **/*.spec.*
 !/tests/
 !/tests/profilo.test.js
+!/tests/notifiche-assegnazioni.test.js

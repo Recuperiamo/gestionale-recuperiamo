@@ -2,6 +2,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import QuizPlayer from "./QuizPlayer";
+import AssegnaQuizModal from "./AssegnaQuizModal";
 import Spinner from "../Spinner";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
@@ -1123,8 +1124,10 @@ export default function QuizEditor({
 
 // ── Card singolo quiz ─────────────────────────────────────────────────────────
 function QuizCard({ q, lezioni, expandedQuiz, tentativi, loadingTentativi, editingQuiz, onEdit, onSaved, onDelete, onLoadTentativi, onPreview, onSetTentativi, setExpandedQuiz }) {
+  const [showAssegna, setShowAssegna] = useState(false);
   return (
     <div style={{ background: "#fff", border: "1.5px solid #dbe4f1", borderRadius: 12, overflow: "hidden" }}>
+      {showAssegna && <AssegnaQuizModal quizId={q.id} titolo={q.titolo} onClose={() => setShowAssegna(false)} />}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "12px 16px", gap: 12, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 14, color: "#20489a", marginBottom: 3 }}>{q.titolo}</div>
@@ -1142,6 +1145,7 @@ function QuizCard({ q, lezioni, expandedQuiz, tentativi, loadingTentativi, editi
           )}
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flexShrink: 0 }}>
+          <button onClick={() => setShowAssegna(true)} style={{ ...s.btnOutline, fontSize: 12, padding: "5px 12px" }}>Assegna studenti</button>
           <button onClick={() => onPreview(q.id)} style={{ ...s.btnOutline, fontSize: 12, padding: "5px 12px" }}>👁 Testa</button>
           <button onClick={() => { onEdit(q); }} style={{ ...s.btnOutline, fontSize: 12, padding: "5px 12px" }}>Modifica</button>
           <button onClick={() => expandedQuiz === q.id ? setExpandedQuiz(null) : onLoadTentativi(q.id)}

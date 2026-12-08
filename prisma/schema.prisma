@@ -98,6 +98,9 @@ model Client {
   tentativiQuiz      TentativoQuiz[]
   visualizzazioniLezione LezioneVisualizzazione[]
   fatture            Fattura[]
+  quizAssegnati      AssegnazioneQuiz[]
+  notifiche          NotificaStudente[]
+  pushSubscriptions  PushSubscription[]
 
   @@index([email])
   @@index([referenteId])
@@ -542,6 +545,45 @@ model Quiz {
   updatedAt DateTime        @updatedAt
   lezioni   QuizLezione[]
   tentativi TentativoQuiz[]
+  assegnazioni AssegnazioneQuiz[]
+}
+
+model AssegnazioneQuiz {
+  quizId    Int
+  clienteId Int
+  createdAt DateTime @default(now())
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  cliente   Client   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@id([quizId, clienteId])
+  @@index([clienteId])
+}
+
+model NotificaStudente {
+  id        Int      @id @default(autoincrement())
+  clienteId Int
+  tipo      String
+  titolo    String
+  messaggio String
+  link      String
+  dedupKey  String?  @unique
+  lettaAt   DateTime?
+  createdAt DateTime @default(now())
+  cliente   Client   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([clienteId, createdAt])
+}
+
+model PushSubscription {
+  id        Int      @id @default(autoincrement())
+  clienteId Int
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  cliente   Client   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([clienteId])
 }
 
 model QuizLezione {

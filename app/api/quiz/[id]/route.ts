@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
+import { studentePuoAccedereQuiz } from '../../../lib/quizAccess'
 
 const prisma = new PrismaClient()
 
@@ -11,7 +12,7 @@ export async function GET(req, { params }) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
 
-  const id = Number(params.id)
+  const id = Number((await params).id)
   const role = session.user?.role
   const isAdmin = role === 'admin' || role === 'operatore'
 
@@ -29,10 +30,7 @@ export async function GET(req, { params }) {
 
   if (!isAdmin) {
     const clienteId = Number(session.user?.clienteId)
-    const lezioneIds = quiz.lezioni.map(l => l.lezione.id)
-    const assegnato = await prisma.assegnazioneLezione.findFirst({
-      where: { lezioneId: { in: lezioneIds }, clienteId },
-    })
+    const assegnato = await studentePuoAccedereQuiz(id, clienteId)
     if (!assegnato) return NextResponse.json({ error: 'Non autorizzato' }, { status: 403 })
     const mioTentativo = await prisma.tentativoQuiz.findUnique({
       where: { quizId_clienteId: { quizId: id, clienteId } },
@@ -51,7 +49,7 @@ export async function PATCH(req, { params }) {
     return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
   }
 
-  const id = Number(params.id)
+  const id = Number((await params).id)
   const body = await req.json()
   const data: any = {}
   if (body.titolo !== undefined) data.titolo = body.titolo.trim()
@@ -81,6 +79,6 @@ export async function DELETE(req, { params }) {
   if (!session || (session.user?.role !== 'admin' && session.user?.role !== 'operatore')) {
     return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
   }
-  await prisma.quiz.delete({ where: { id: Number(params.id) } })
+  await prisma.quiz.delete({ where: { id: Number((await params).id) } })
   return NextResponse.json({ ok: true })
 }

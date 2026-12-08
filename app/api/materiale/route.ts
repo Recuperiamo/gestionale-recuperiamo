@@ -5,6 +5,7 @@ import { authOptions } from '../auth/[...nextauth]/authOptions';
 import { prisma } from '../../../lib/prisma';
 import { uploadFile, deleteFile } from '../../lib/storage';
 import { v2 as cloudinary } from 'cloudinary';
+import { inviaPushStudenti } from '../../lib/notifiche';
 // Ably removed: realtime notifications are now handled client-side via Socket.IO
 
 function configureCloudinary() {
@@ -188,8 +189,9 @@ export async function POST(req) {
     const { url, provider } = await uploadFile(file.name, file, file.type || 'application/octet-stream');
 
     // Save metadata to database
-    const materiale = await prisma.materialeDidattico.create({
-      data: {
+    const { materiale, notify } = await prisma.$transaction(async tx => {
+      const materiale = await tx.materialeDidattico.create({
+        data: {
         clienteId: parseInt(clienteId),
         titolo: titolo.trim(),
         materia: materia || null,
@@ -201,14 +203,40 @@ export async function POST(req) {
         fileSize: file.size,
         uploadedBy: user.email || 'unknown',
         uploadBatchId: uploadBatchId
+        }
+      });
+      let notify = false;
+      if (user.role === "admin" || user.role === "operatore") {
+        const inserted = await tx.notificaStudente.createMany({
+          data: [{
+            clienteId: parseInt(clienteId), tipo: "materiale", titolo: "Nuovo materiale in aula",
+            messaggio: uploadBatchId ? "Sono stati caricati nuovi file." : materiale.nomeOriginale,
+            link: `/aula?tab=${sezione.toLowerCase()}`, dedupKey: uploadBatchId ? `materiale:${clienteId}:${uploadBatchId}` : null,
+          }],
+          skipDuplicates: true,
+        });
+        notify = inserted.count > 0;
       }
+      return { materiale, notify };
     });
     console.log(`[materiale] uploaded via ${provider}: ${url}`);
 
     // Realtime: emission handled on client after successful upload
+    let avviso;
+    if (notify) {
+      try {
+        const fallite = await inviaPushStudenti([parseInt(clienteId)]);
+        if (fallite) avviso = "File caricato, ma la notifica push non è stata inviata.";
+      }
+      catch (error) {
+        console.error("[materiale] Invio push non riuscito; file e notifica conservati.", error);
+        avviso = "File caricato, ma la notifica push non è stata inviata.";
+      }
+    }
 
     return NextResponse.json({ 
       ok: true, 
+      avviso,
       materiale: {
         id: materiale.id,
         titolo: materiale.titolo,

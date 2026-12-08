@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
+import { assegnazioneQuizManualeAttiva } from '../../lib/quizAccess'
 
 const prisma = new PrismaClient()
 
@@ -44,8 +45,12 @@ export async function GET(req) {
     if (!assegnato) return NextResponse.json({ error: 'Non autorizzato' }, { status: 403 })
   }
 
+  const manuale = !isAdmin && await assegnazioneQuizManualeAttiva()
   const quizzes = await prisma.quiz.findMany({
-    where: { lezioni: { some: { lezioneId } } },
+    where: {
+      lezioni: { some: { lezioneId } },
+      ...(manuale ? { assegnazioni: { some: { clienteId: Number(session.user?.clienteId) } } } : {}),
+    },
     orderBy: { createdAt: 'asc' },
     select: {
       id: true, titolo: true, createdAt: true, domande: true,

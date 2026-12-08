@@ -1,0 +1,19 @@
+# Notifiche agli studenti
+
+Lo staff assegna le lezioni dalla pagina Lezioni e i test dal pulsante **Assegna studenti** nella gestione Test. Un test collegato a una lezione non viene più assegnato automaticamente dopo l'attivazione descritta sotto. Le assegnazioni già esistenti non vengono duplicate né rinotificate. Il caricamento di materiale, compiti o voti da parte dello staff genera una notifica; per un caricamento multiplo viene generata una sola notifica.
+
+Lo studente trova le notifiche nella campanella e può attivare le push per ciascun dispositivo nella pagina Notifiche. Serve HTTPS e il consenso del browser. Su iPhone e iPad occorre aggiungere la piattaforma alla schermata Home, aprirla da lì e attivare le notifiche nell'app.
+
+Le notifiche in piattaforma sono salvate insieme alle assegnazioni o ai metadati dei file. Le push vengono inviate successivamente, senza coda né nuovi tentativi automatici: un errore viene registrato e segnalato allo staff, ma la notifica rimane consultabile nella piattaforma. Se il browser non è iscritto non viene inviata alcuna push.
+
+## Configurazione e passaggio in produzione
+
+Non eseguire l'attivazione prima di aver verificato il deployment in un ambiente di prova con una copia del database e aver predisposto un backup.
+
+1. Generare una coppia VAPID con `npx web-push generate-vapid-keys`. Configurare nell'ambiente Vercel `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` (un indirizzo `mailto:` o URL di contatto validi). La chiave privata deve restare segreta. La chiave pubblica è incorporata nella build: configurarla prima del deployment. Conservare stabilmente la coppia; sostituirla richiede una nuova iscrizione dei dispositivi.
+2. Concordare una pausa di assegnazioni di lezioni e test, modifiche ai collegamenti test-lezione e caricamenti di materiali. Non riprendere mentre sono in esecuzione versioni precedenti del codice.
+3. Eseguire il deployment e verificare che lo schema sia aggiornato e che tutte le istanze attive usino la nuova versione. Il comando di build Vercel usa `prisma db push`; non utilizzare indiscriminatamente `prisma migrate deploy` sulla produzione, poiché la cronologia migrazioni non riflette completamente lo schema esistente.
+4. Con le credenziali del database corretto, dalla stessa versione del codice e sempre durante la pausa, eseguire `node scripts/attiva-quiz-manuali.js`. Nella stessa transazione lo script copia gli accessi derivati dalle lezioni nella tabella delle assegnazioni e attiva la nuova modalità, senza creare notifiche retroattive. Una successiva esecuzione non ripete il backfill.
+5. Verificare su account di prova la conservazione di un test già visibile, l'assegnazione manuale a più studenti, la mancata assegnazione automatica dei nuovi test collegati, le notifiche e l'apertura dei collegamenti. Verificare separatamente una push reale su un dispositivo che ha dato il consenso. Solo dopo riprendere le attività.
+
+In caso di errore fermarsi e mantenere la pausa: verificare log, schema e risultato dello script prima di riprovare. Un rollback del codice dopo l'attivazione non sincronizza le nuove assegnazioni manuali con il vecchio modello e può alterare gli accessi; va pianificato con un backup e una riconciliazione dei dati, non improvvisato.

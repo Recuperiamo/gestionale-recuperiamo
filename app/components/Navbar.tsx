@@ -5,6 +5,7 @@ import { useSession } from "../lib/auth/hooks";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import NotificationBell from "./notifiche/NotificationBell";
 
 // ── Struttura navigazione staff ───────────────────────────────────────────────
 const NAV_GROUPS = [
@@ -314,6 +315,7 @@ export default function Navbar() {
         </button>
 
         {/* ── User menu ── */}
+        {session && role === "cliente" && <NotificationBell />}
         {session && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, position: "relative", flexShrink: 0 }}>
             <button

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '../../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
+import { studentePuoAccedereQuiz } from '../../../../lib/quizAccess'
 
 const prisma = new PrismaClient()
 
@@ -14,10 +15,7 @@ async function getQuizForAssignedStudent(quizId, clienteId, skipAssignmentCheck 
   if (!quiz) return { error: 'Quiz non trovato', status: 404 }
 
   if (skipAssignmentCheck) return { quiz }
-  const lezioneIds = quiz.lezioni.map(l => l.lezioneId)
-  const assegnato = await prisma.assegnazioneLezione.findFirst({
-    where: { lezioneId: { in: lezioneIds }, clienteId },
-  })
+  const assegnato = await studentePuoAccedereQuiz(quizId, clienteId)
   if (!assegnato) return { error: 'Non autorizzato', status: 403 }
 
   return { quiz }
@@ -50,7 +48,7 @@ export async function GET(req, { params }) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
 
-  const quizId = Number(params.id)
+  const quizId = Number((await params).id)
   const role = session.user?.role
   const isAdmin = role === 'admin' || role === 'operatore'
 
@@ -64,6 +62,7 @@ export async function GET(req, { params }) {
   }
 
   const clienteId = Number(session.user?.clienteId)
+  if (!await studentePuoAccedereQuiz(quizId, clienteId)) return NextResponse.json({ error: 'Non autorizzato' }, { status: 403 })
   const tentativo = await prisma.tentativoQuiz.findUnique({
     where: { quizId_clienteId: { quizId, clienteId } },
   })
@@ -75,7 +74,7 @@ export async function POST(req, { params }) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
 
-  const quizId = Number(params.id)
+  const quizId = Number((await params).id)
   const clienteId = Number(session.user?.clienteId)
   if (!clienteId) return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
 
@@ -114,7 +113,7 @@ export async function PATCH(req, { params }) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
 
-  const quizId = Number(params.id)
+  const quizId = Number((await params).id)
   const clienteId = Number(session.user?.clienteId)
   if (!clienteId) return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
 

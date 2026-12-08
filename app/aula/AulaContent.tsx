@@ -345,6 +345,7 @@ function UploadMaterialeModal({ open, onClose, onUploaded, clienteId, materieStu
     }
     setLoading(true);
     const errors = [];
+    const avvisi = [];
 
     // Prevent sending oversized files to Vercel serverless functions
     const MAX_UPLOAD_SIZE = 100 * 1024 * 1024; // 100 MB
@@ -375,6 +376,9 @@ function UploadMaterialeModal({ open, onClose, onUploaded, clienteId, materieStu
           let msg = `Errore caricamento ${file.name}`;
           try { const js = await res.json(); if (js && js.error) msg += `: ${js.error}`; } catch {}
           errors.push(msg);
+        } else {
+          const result = await res.json();
+          if (result.avviso) avvisi.push(result.avviso);
         }
       } catch (err) {
         errors.push(`Errore caricamento ${file.name}: ${err.message}`);
@@ -383,6 +387,7 @@ function UploadMaterialeModal({ open, onClose, onUploaded, clienteId, materieStu
     if (errors.length > 0) {
       alert("Alcuni file non sono stati caricati:\n" + errors.join("\n"));
     }
+    if (avvisi.length > 0) alert([...new Set(avvisi)].join("\n"));
     resetForm();
     onUploaded && onUploaded();
     onClose && onClose();
@@ -620,6 +625,10 @@ export default function AulaContent({ initialClienteId = null, hideSidebar = fal
   const [previewBatch, setPreviewBatch] = useState(null);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [activeTab, setActiveTab] = useState("bacheca"); // imposta default a "bacheca"
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab && ["bacheca", "compiti", "materiale", "programma", "lezioni", "voti", "quiz"].includes(tab)) setActiveTab(tab);
+  }, []);
   const [lezioniAssegnate, setLezioniAssegnate] = useState([]);
   const [loadingLezioni, setLoadingLezioni] = useState(false);
   const headerRef = useRef(null);
@@ -1682,6 +1691,8 @@ export default function AulaContent({ initialClienteId = null, hideSidebar = fal
                   fd.append('clienteId', targetClienteId);
                   const res = await fetch('/api/materiale', { method:'POST', body: fd });
                   if (!res.ok) { alert('Errore salvataggio voto'); return; }
+                  const result = await res.json();
+                  if (result.avviso) alert(result.avviso);
                   setShowVoto(false);
                   setVotoArgomento('');
                   fetchMateriali(targetClienteId);
