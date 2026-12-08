@@ -7,6 +7,7 @@ import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import QuizPlayer, { QuizListLezione } from "../../components/quiz/QuizPlayer";
 import { FullPageSpinner } from "../../components/Spinner";
+import AssegnaLezioneModal from "../../components/lezioni/AssegnaLezioneModal";
 
 const MATERIE = [
   "Matematica","Fisica","Chimica","Biologia","Informatica",
@@ -299,12 +300,15 @@ function LezioneDetailPageInner() {
 
   // Modifica info
   const [editingInfo, setEditingInfo] = useState(false);
+  const [assegnaOpen, setAssegnaOpen] = useState(false);
   const [infoForm, setInfoForm] = useState(null);
   const [savingInfo, setSavingInfo] = useState(false);
+  const [loadingInfo, setLoadingInfo] = useState(false);
+  const [infoError, setInfoError] = useState("");
   const [macroArgomenti, setMacroArgomenti] = useState([]);
   const [argomenti, setArgomenti] = useState([]);
 
-  function openEditInfo() {
+  async function openEditInfo() {
     setInfoForm({
       titolo: lezione.titolo,
       materia: lezione.materia,
@@ -313,9 +317,19 @@ function LezioneDetailPageInner() {
       macroArgomentoId: lezione.macroArgomentoId ?? "",
     });
     setEditingInfo(true);
-    if (!macroArgomenti.length) {
-      fetch("/api/macro-argomenti").then(r=>r.json()).then(d=>setMacroArgomenti(Array.isArray(d)?d:[]));
-      fetch("/api/argomenti").then(r=>r.json()).then(d=>setArgomenti(Array.isArray(d)?d:[]));
+    setInfoError("");
+    setLoadingInfo(true);
+    try {
+      const responses = await Promise.all([fetch("/api/macro-argomenti"), fetch("/api/argomenti")]);
+      if (responses.some(response => !response.ok)) throw new Error("Impossibile caricare gli argomenti.");
+      const [macro, arg] = await Promise.all(responses.map(response => response.json()));
+      if (!Array.isArray(macro) || !Array.isArray(arg)) throw new Error("Elenco degli argomenti non valido.");
+      setMacroArgomenti(macro);
+      setArgomenti(arg);
+    } catch (error) {
+      setInfoError(error instanceof Error ? error.message : "Impossibile caricare gli argomenti.");
+    } finally {
+      setLoadingInfo(false);
     }
   }
 
@@ -643,7 +657,80 @@ function LezioneDetailPageInner() {
             <span key={t} style={{ fontSize: 12, color: "#20489a", background: "#f0f7ff", border: "1px solid #c3d9f0", padding: "2px 10px", borderRadius: 20, fontWeight: 600 }}>{t}</span>
           ))}
         </div>
+        {isAdmin && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+            <button type="button" onClick={editingInfo ? () => setEditingInfo(false) : openEditInfo}
+              aria-expanded={editingInfo} aria-controls="modifica-info-lezione"
+              style={{ background: "#fff", color: "#20489a", border: "1.5px solid #dbe4f1", borderRadius: 7, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+              {editingInfo ? "Chiudi modifica" : "✏️ Modifica titolo e info"}
+            </button>
+            <button type="button" onClick={() => setAssegnaOpen(true)}
+              style={{ background: "#20489a", color: "#fff", border: "none", borderRadius: 7, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+              Assegna studenti
+            </button>
+          </div>
+        )}
       </div>
+
+      {isAdmin && assegnaOpen && (
+        <AssegnaLezioneModal key={lezione.id} lezione={lezione} onClose={() => setAssegnaOpen(false)} />
+      )}
+
+      {isAdmin && editingInfo && infoForm && (
+        <div id="modifica-info-lezione" style={{ background: "#fff", border: "1px solid #dbe4f1", borderRadius: 10, padding: "14px 16px", marginBottom: 24 }}>
+          {loadingInfo && <p>Caricamento argomenti...</p>}
+          {infoError && <p role="alert">{infoError} Chiudi la modifica e riprova.</p>}
+          {(() => {
+            const fi = { display: "block", width: "100%", border: "1.5px solid #dbe4f1", borderRadius: 8, padding: "8px 12px", fontSize: 13, fontFamily: "inherit", boxSizing: "border-box", marginTop: 3 };
+            const filteredMacro = macroArgomenti.filter(m => m.materia === infoForm.materia);
+            const filteredArg = argomenti.filter(a => !infoForm.macroArgomentoId || a.macroArgomentoId === Number(infoForm.macroArgomentoId));
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a" }}>
+                  Titolo
+                  <input value={infoForm.titolo} onChange={e => setInfoForm(f => ({ ...f, titolo: e.target.value }))} style={fi} />
+                </label>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a", flex: 1 }}>
+                    Materia
+                    <select value={infoForm.materia} onChange={e => setInfoForm(f => ({ ...f, materia: e.target.value, macroArgomentoId: "", argomentoId: "" }))} style={fi}>
+                      {MATERIE.map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a", flex: 1 }}>
+                    Anno
+                    <select value={infoForm.anno} onChange={e => setInfoForm(f => ({ ...f, anno: e.target.value }))} style={fi}>
+                      <option value="">— nessuno —</option>
+                      {ANNI.map(a => <option key={a} value={a}>{a} anno</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a" }}>
+                  Macro-argomento
+                  <select value={infoForm.macroArgomentoId} onChange={e => setInfoForm(f => ({ ...f, macroArgomentoId: e.target.value, argomentoId: "" }))} style={fi}>
+                    <option value="">— nessuno —</option>
+                    {filteredMacro.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                  </select>
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a" }}>
+                  Argomento <span style={{ fontWeight:400,color:"#6b7280",fontSize:11 }}>(opzionale)</span>
+                  <select value={infoForm.argomentoId} onChange={e => setInfoForm(f => ({ ...f, argomentoId: e.target.value }))} style={fi}>
+                    <option value="">— nessuno (la lezione è già l'argomento) —</option>
+                    {filteredArg.map(a => <option key={a.id} value={a.id}>{a.nome}{a.macroArgomento ? ` (${a.macroArgomento.nome})` : ""}</option>)}
+                  </select>
+                </label>
+                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                  <button onClick={() => setEditingInfo(false)} style={{ background: "#e3eefe", color: "#20489a", border: "none", borderRadius: 7, padding: "7px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>Annulla</button>
+                  <button onClick={handleSaveInfo} disabled={savingInfo || loadingInfo || !!infoError || !infoForm.titolo.trim()}
+                    style={{ background: "#1cb0f6", color: "#fff", border: "none", borderRadius: 7, padding: "7px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                    {savingInfo ? "Salvataggio..." : "Salva"}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
 
       {(isAdmin || linkedLessons.length > 0) && (
         <section style={{ background: "#f8faff", border: "1px solid #dbe4f1", borderRadius: 12, padding: "14px 18px", marginBottom: 24 }}>
@@ -812,69 +899,8 @@ function LezioneDetailPageInner() {
         <div style={{ background: "#f8faff", border: "1px solid #dbe4f1", borderRadius: 12, padding: "14px 18px", marginBottom: 24 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: "#20489a" }}>Gestione contenuti</span>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              {saving && <span style={{ fontSize: 12, color: "#1cb0f6" }}>Salvataggio...</span>}
-              <button onClick={editingInfo ? () => setEditingInfo(false) : openEditInfo}
-                style={{ background: editingInfo ? "#e3eefe" : "#fff", color: "#20489a", border: "1.5px solid #dbe4f1", borderRadius: 7, padding: "4px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                {editingInfo ? "Chiudi" : "✏️ Modifica info"}
-              </button>
-            </div>
+            {saving && <span style={{ fontSize: 12, color: "#1cb0f6" }}>Salvataggio...</span>}
           </div>
-
-          {/* Form modifica info */}
-          {editingInfo && infoForm && (
-            <div style={{ background: "#fff", border: "1px solid #dbe4f1", borderRadius: 10, padding: "14px 16px", marginBottom: 14 }}>
-              {(() => {
-                const fi = { display: "block", width: "100%", border: "1.5px solid #dbe4f1", borderRadius: 8, padding: "8px 12px", fontSize: 13, fontFamily: "inherit", boxSizing: "border-box", marginTop: 3 };
-                const filteredMacro = macroArgomenti.filter(m => m.materia === infoForm.materia);
-                const filteredArg = argomenti.filter(a => !infoForm.macroArgomentoId || a.macroArgomentoId === Number(infoForm.macroArgomentoId));
-                return (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a" }}>
-                      Titolo
-                      <input value={infoForm.titolo} onChange={e => setInfoForm(f => ({ ...f, titolo: e.target.value }))} style={fi} />
-                    </label>
-                    <div style={{ display: "flex", gap: 10 }}>
-                      <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a", flex: 1 }}>
-                        Materia
-                        <select value={infoForm.materia} onChange={e => setInfoForm(f => ({ ...f, materia: e.target.value, macroArgomentoId: "", argomentoId: "" }))} style={fi}>
-                          {MATERIE.map(m => <option key={m} value={m}>{m}</option>)}
-                        </select>
-                      </label>
-                      <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a", flex: 1 }}>
-                        Anno
-                        <select value={infoForm.anno} onChange={e => setInfoForm(f => ({ ...f, anno: e.target.value }))} style={fi}>
-                          <option value="">— nessuno —</option>
-                          {ANNI.map(a => <option key={a} value={a}>{a} anno</option>)}
-                        </select>
-                      </label>
-                    </div>
-                    <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a" }}>
-                      Macro-argomento
-                      <select value={infoForm.macroArgomentoId} onChange={e => setInfoForm(f => ({ ...f, macroArgomentoId: e.target.value, argomentoId: "" }))} style={fi}>
-                        <option value="">— nessuno —</option>
-                        {filteredMacro.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                      </select>
-                    </label>
-                    <label style={{ display: "flex", flexDirection: "column", fontSize: 12, fontWeight: 600, color: "#20489a" }}>
-                      Argomento <span style={{ fontWeight:400,color:"#6b7280",fontSize:11 }}>(opzionale)</span>
-                      <select value={infoForm.argomentoId} onChange={e => setInfoForm(f => ({ ...f, argomentoId: e.target.value }))} style={fi}>
-                        <option value="">— nessuno (la lezione è già l'argomento) —</option>
-                        {filteredArg.map(a => <option key={a.id} value={a.id}>{a.nome}{a.macroArgomento ? ` (${a.macroArgomento.nome})` : ""}</option>)}
-                      </select>
-                    </label>
-                    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                      <button onClick={() => setEditingInfo(false)} style={{ background: "#e3eefe", color: "#20489a", border: "none", borderRadius: 7, padding: "7px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>Annulla</button>
-                      <button onClick={handleSaveInfo} disabled={savingInfo || !infoForm.titolo.trim()}
-                        style={{ background: "#1cb0f6", color: "#fff", border: "none", borderRadius: 7, padding: "7px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-                        {savingInfo ? "Salvataggio..." : "Salva"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          )}
 
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <UploadSection label="Mappa" htmlKey="mappaHtml" value={argomento.mappaHtml} onUploaded={handleUploaded} />

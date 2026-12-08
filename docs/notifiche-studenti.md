@@ -1,6 +1,6 @@
 # Notifiche agli studenti
 
-Lo staff assegna le lezioni dalla pagina Lezioni e i test dal pulsante **Assegna studenti** nella gestione Test. Un test collegato a una lezione non viene più assegnato automaticamente dopo l'attivazione descritta sotto. Le assegnazioni già esistenti non vengono duplicate né rinotificate. Il caricamento di materiale, compiti o voti da parte dello staff genera una notifica; per un caricamento multiplo viene generata una sola notifica.
+Lo staff assegna le lezioni dall'elenco Lezioni o dal pulsante **Assegna studenti** nella pagina della singola lezione; nella stessa pagina può anche modificarne titolo e informazioni. I test si assegnano dal pulsante **Assegna studenti** nella gestione Test. Un test collegato a una lezione non viene più assegnato automaticamente dopo l'attivazione descritta sotto. Le assegnazioni già esistenti non vengono duplicate né rinotificate. Il caricamento di materiale, compiti o voti da parte dello staff genera una notifica; per un caricamento multiplo viene generata una sola notifica.
 
 Lo studente trova le notifiche nella campanella e può attivare le push per ciascun dispositivo nella pagina Notifiche. Serve HTTPS e il consenso del browser. Su iPhone e iPad occorre aggiungere la piattaforma alla schermata Home, aprirla da lì e attivare le notifiche nell'app.
 

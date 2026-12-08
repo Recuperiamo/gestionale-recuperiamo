@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "../components/Navbar";
 import { FullPageSpinner } from "../components/Spinner";
+import AssegnaLezioneModal from "../components/lezioni/AssegnaLezioneModal";
 
 // ── Materie con ordine fisso ──────────────────────────────────────────────────
 const MATERIE = [
@@ -217,66 +218,6 @@ function ArgomentoModal({ argomento, macroArgomenti, onClose, onSaved }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// MODALE ASSEGNA LEZIONE
-// ═══════════════════════════════════════════════════════════════════════════════
-function AssegnaModal({ lezione, clienti, onClose, onSaved }) {
-  const [selezionati, setSelezionati] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [erroreAssegnazione, setErroreAssegnazione] = useState("");
-  const [caricamentoAssegnazioniOk, setCaricamentoAssegnazioniOk] = useState(false);
-
-  useEffect(()=>{
-    fetch(`/api/lezioni/${lezione.id}/assegna`)
-      .then(r=>{ if (!r.ok) throw new Error("Impossibile caricare le assegnazioni."); return r.json(); })
-      .then(ids=>{ setSelezionati(ids.map(Number)); setCaricamentoAssegnazioniOk(true); })
-      .catch(e=>setErroreAssegnazione(e.message))
-      .finally(()=>setLoading(false));
-  },[lezione.id]);
-
-  function toggle(id) { setSelezionati(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]); }
-
-  async function handleSave() {
-    setSaving(true);
-    setErroreAssegnazione("");
-    try {
-      const res = await fetch(`/api/lezioni/${lezione.id}/assegna`,{
-        method:"POST",headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ clienteIds: selezionati })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Impossibile salvare le assegnazioni.");
-      if (data.avviso) alert(data.avviso);
-      onSaved(); onClose();
-    } catch (e) {
-      setErroreAssegnazione(e.message || "Impossibile salvare le assegnazioni.");
-    } finally { setSaving(false); }
-  }
-
-  const studenti = clienti.filter(c=>c.tipo==="STUDENTE"||c.tipo==="studente");
-
-  return (
-    <div style={{ position:"fixed",inset:0,background:"rgba(0,0,0,.45)",zIndex:100,display:"flex",alignItems:"center",justifyContent:"center" }}>
-      <div style={{ background:C.card,borderRadius:12,padding:28,width:460,maxWidth:"95vw",maxHeight:"80vh",overflowY:"auto" }}>
-        <h3 style={{ margin:"0 0 4px",color:C.text }}>Assegna lezione</h3>
-        <p style={{ margin:"0 0 16px",color:C.sub,fontSize:13 }}>{lezione.titolo}</p>
-        {erroreAssegnazione && <p role="alert" style={{ color:"#b91c1c" }}>{erroreAssegnazione}</p>}
-        {loading ? <p>Carico...</p> : studenti.map(s=>(
-          <label key={s.id} style={{ display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:`1px solid ${C.border}`,cursor:"pointer" }}>
-            <input type="checkbox" checked={selezionati.includes(s.id)} onChange={()=>toggle(s.id)}/>
-            <span style={{ fontSize:14,color:C.text }}>{s.nomeReferente}</span>
-          </label>
-        ))}
-        <div style={{ display:"flex",gap:8,marginTop:20,justifyContent:"flex-end" }}>
-          <button onClick={onClose} style={btnSec}>Annulla</button>
-          <button onClick={handleSave} disabled={saving || loading || !caricamentoAssegnazioniOk} style={btnPri}>{saving?"Salvo...":"Salva"}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
 // RIGA LEZIONE
 // ═══════════════════════════════════════════════════════════════════════════════
 function LezioneRow({ l, isAdmin, onEdit, onAssegna, onDelete, organizza, onDragStart, onDragOver, onDragEnd, onDrop, isDragTarget }) {
@@ -329,7 +270,6 @@ function LezioniPageInner() {
   const [macroArgomenti, setMacroArgomenti] = useState([]);
   const [argomenti, setArgomenti] = useState([]);
   const [lezioni, setLezioni] = useState([]);
-  const [clienti, setClienti] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [modalLezione, setModalLezione] = useState(null);
@@ -383,10 +323,6 @@ function LezioniPageInner() {
       setMacroArgomenti(Array.isArray(rMacro)?rMacro:[]);
       setArgomenti(Array.isArray(rArg)?rArg:[]);
       setLezioni(Array.isArray(rLezioni)?rLezioni:[]);
-      if (isAdmin) {
-        const rC = await fetch("/api/clienti").then(r=>r.json()).catch(()=>[]);
-        setClienti(Array.isArray(rC)?rC:[]);
-      }
     } catch(e) {
       console.error("loadAll error:", e);
     } finally {
@@ -761,7 +697,7 @@ function LezioniPageInner() {
           onClose={()=>setModalArgomento(null)} onSaved={loadAll}/>
       )}
       {modalAssegna!==null && (
-        <AssegnaModal lezione={modalAssegna} clienti={clienti}
+        <AssegnaLezioneModal key={modalAssegna.id} lezione={modalAssegna}
           onClose={()=>setModalAssegna(null)} onSaved={loadAll}/>
       )}
       </div>
