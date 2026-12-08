@@ -16,14 +16,16 @@ function loadModule(relativePath, dependencies) {
 }
 
 const Modal = loadModule("app/components/lezioni/AssegnaLezioneModal.tsx", {}).default;
+const quizNavigation = loadModule("app/components/quiz/useQuizNavigation.ts", {});
 const session = { user: { role: "admin" } };
-const searchParams = { get: () => null };
+const searchParams = { get: key => new URLSearchParams(window.location.search).get(key) };
 const Page = loadModule("app/lezioni/[id]/page.tsx", {
   "next-auth/react": { useSession: () => ({ data: session }) },
   "next/navigation": { useParams: () => ({ id: "4" }), useSearchParams: () => searchParams },
   "next/link": { __esModule: true, default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
   "../../components/Navbar": { __esModule: true, default: () => null },
-  "../../components/quiz/QuizPlayer": { __esModule: true, default: () => null, QuizListLezione: () => null },
+  "../../components/quiz/QuizPlayer": { __esModule: true, default: () => null, QuizListLezione: () => React.createElement("div", null, "Elenco test") },
+  "../../components/quiz/useQuizNavigation": quizNavigation,
   "../../components/Spinner": { FullPageSpinner: () => null },
   "../../components/lezioni/AssegnaLezioneModal": { __esModule: true, default: Modal },
 }).default;
@@ -34,6 +36,8 @@ let clientiFail;
 let assegnazioniFail;
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/lezioni/4");
+  delete lezione.teoriaHtml;
   session.user.role = "admin";
   clientiFail = false;
   assegnazioniFail = false;
@@ -57,6 +61,24 @@ beforeEach(() => {
     if (url === "/api/lezioni/4/assegna") return { ok: !assegnazioniFail, json: async () => [7] };
     throw new Error(`Richiesta inattesa: ${url}`);
   });
+});
+
+test("la scheda selezionata resta nell'URL senza aggiungere una voce alla cronologia", async () => {
+  lezione.teoriaHtml = "<p>Teoria</p>";
+  render(React.createElement(Page));
+  const button = await screen.findByRole("button", { name: "Mettiti alla prova" });
+  const historyLength = window.history.length;
+  fireEvent.click(button);
+  expect(screen.getByText("Elenco test")).toBeInTheDocument();
+  expect(new URL(window.location.href).searchParams.get("tab")).toBe("quiz");
+  expect(window.history.length).toBe(historyLength);
+});
+
+test("l'apertura della lezione ripristina la scheda test indicata nell'URL", async () => {
+  lezione.teoriaHtml = "<p>Teoria</p>";
+  window.history.replaceState(null, "", "/lezioni/4?tab=quiz");
+  render(React.createElement(Page));
+  expect(await screen.findByText("Elenco test")).toBeInTheDocument();
 });
 
 afterEach(() => {

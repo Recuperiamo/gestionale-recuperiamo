@@ -16,6 +16,11 @@ function isIOS() {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+function goBack() {
+  if (window.history.length > 1) window.history.back();
+  else window.location.assign("/lavagna");
+}
+
 export default function LavagnaCanvasPage() {
   const { data: session, status } = useSession();
   const [lavagna, setLavagna] = useState(null);
@@ -140,9 +145,9 @@ export default function LavagnaCanvasPage() {
         }}>
           {/* Back */}
           <button
-            onClick={() => window.location.href = "/lavagna"}
+            onClick={goBack}
             style={{ background: "none", border: "none", cursor: "pointer", color: "#6b7280", display: "flex", alignItems: "center", gap: 6, fontSize: 13, padding: "6px 8px", borderRadius: 8 }}
-            title="Torna alla lista"
+            title="Torna alla pagina precedente"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6"/>
@@ -237,7 +242,7 @@ function ErrorBox({ msg }) {
       <div style={{ fontWeight: 700, fontSize: 16, color: "#111827", marginBottom: 8 }}>Accesso non disponibile</div>
       <div style={{ fontSize: 13, color: "#6b7280", lineHeight: 1.6 }}>{msg}</div>
       <button
-        onClick={() => window.history.back()}
+        onClick={goBack}
         style={{ marginTop: 20, padding: "8px 20px", borderRadius: 8, background: "#0078d4", color: "#fff", border: "none", cursor: "pointer", fontWeight: 600, fontSize: 13 }}
       >
         Torna indietro

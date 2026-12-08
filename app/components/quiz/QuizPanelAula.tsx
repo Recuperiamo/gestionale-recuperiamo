@@ -5,6 +5,7 @@ import QuizPlayer from "./QuizPlayer";
 import Spinner from "../Spinner";
 import QuizStato, { statiQuiz } from "./QuizStato";
 import type { StatoQuiz } from "../../lib/statoQuiz";
+import type { QuizNavigation } from "./useQuizNavigation";
 
 interface QuizItem {
   id: number;
@@ -24,14 +25,14 @@ interface GruppoLezione {
   quizzes: QuizItem[];
 }
 
-export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
+export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6", navigation }: {
   clienteId: number;
   coloreTema?: string;
+  navigation: QuizNavigation;
 }) {
   const [gruppi, setGruppi] = useState<GruppoLezione[]>([]);
   const [loading, setLoading] = useState(true);
   const [errore, setErrore] = useState("");
-  const [quizAperto, setQuizAperto] = useState<number | null>(null);
 
   function load() {
     setLoading(true);
@@ -43,18 +44,18 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
       .finally(() => setLoading(false));
   }
 
-  useEffect(() => { load(); }, [clienteId]);
+  useEffect(() => { if (navigation.quizId === null) load(); }, [clienteId, navigation.quizId]);
 
-  if (loading) return <Spinner text="Carico i test..." />;
-  if (errore) return <div role="alert">{errore} <button type="button" onClick={load}>Riprova</button></div>;
-
-  if (quizAperto !== null) {
+  if (navigation.quizId !== null) {
     return (
       <div style={{ padding: "16px 0" }}>
-        <QuizPlayer quizId={quizAperto} onClose={() => { setQuizAperto(null); load(); }} fullScreen />
+        <QuizPlayer quizId={navigation.quizId} onClose={navigation.close} confirmBack={navigation.confirmBack} fullScreen />
       </div>
     );
   }
+
+  if (loading) return <Spinner text="Carico i test..." />;
+  if (errore) return <div role="alert">{errore} <button type="button" onClick={load}>Riprova</button></div>;
 
   if (gruppi.length === 0) {
     return (
@@ -138,7 +139,7 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
                         </span>
                       )}
                       <button
-                        onClick={() => setQuizAperto(q.id)}
+                        onClick={() => navigation.open(q.id)}
                         style={{
                           background: fatto ? "#e3eefe" : coloreTema,
                           color: fatto ? "#20489a" : "#fff",

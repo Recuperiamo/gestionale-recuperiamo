@@ -14,6 +14,8 @@ DuckDuckGo su Windows potrebbe non supportare le push; in caso di problemi si pu
 
 Nella scheda Test dell'aula e nei risultati per lo staff, i test sono distinti in **Da iniziare**, **In corso**, **In attesa di correzione** e **Concluso**. Un test passa in corso alla prima risposta o al primo allegato; lo stato è visibile allo staff, ma la bozza delle risposte rimane solo nel browser usato dallo studente. Gli avvii precedenti all'introduzione di questa funzione non sono ricostruibili finché lo studente non riapre una bozza locale.
 
+Il comando Indietro del browser o del dispositivo torna dal test alla scheda di provenienza. Per un test non consegnato viene chiesta conferma, come con **Esci**; la bozza resta solo nel browser originale. Il comando Avanti riapre il test.
+
 Le notifiche in piattaforma sono salvate insieme alle assegnazioni o ai metadati dei file. Le push vengono inviate successivamente, senza coda né nuovi tentativi automatici: un errore viene registrato e segnalato allo staff, ma la notifica rimane consultabile nella piattaforma. Se il browser non è iscritto non viene inviata alcuna push.
 
 ## Configurazione e passaggio in produzione

@@ -73,3 +73,4 @@ app/pacchetti-lezioni-sandbox/
 !/tests/profilo.test.js
 !/tests/notifiche-assegnazioni.test.js
 !/tests/gestione-lezione.test.js
+!/tests/navigazione-quiz.test.js

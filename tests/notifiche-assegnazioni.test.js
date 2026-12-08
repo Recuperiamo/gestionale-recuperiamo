@@ -694,6 +694,7 @@ describe("Registrazione dell'avvio", () => {
     ])("il collegamento alla notifica apre il test nel gruppo %s", async (_gruppo, lezioni) => {
       const Editor = loadModule("app/components/quiz/QuizEditor.tsx", {
         "./QuizPlayer": { __esModule: true, default: () => null },
+        "./useQuizNavigation": loadModule("app/components/quiz/useQuizNavigation.ts", {}),
         "./AssegnaQuizModal": { __esModule: true, default: () => null },
         "./StatiStudenti": { __esModule: true, default: () => React.createElement("div", null, "Stati studenti aperti") },
         "../Spinner": { __esModule: true, default: () => null },

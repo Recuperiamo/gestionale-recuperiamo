@@ -9,6 +9,7 @@ import ProgrammaPreview from './ProgrammaPreview';
 import CalendarioAttivita from '../components/calendario/CalendarioAttivita';
 import ProgrammaPanel from './ProgrammaPanel';
 import QuizPanelAula from '../components/quiz/QuizPanelAula';
+import { useQuizNavigation } from '../components/quiz/useQuizNavigation';
 import { MATERIE_AULA as materieLiceo } from "../../lib/materie";
 import { getAblyChannelAsync } from "../lib/realtime/ablyClient";
 
@@ -629,6 +630,13 @@ export default function AulaContent({ initialClienteId = null, hideSidebar = fal
     const tab = new URLSearchParams(window.location.search).get("tab");
     if (tab && ["bacheca", "compiti", "materiale", "programma", "lezioni", "voti", "quiz"].includes(tab)) setActiveTab(tab);
   }, []);
+  const quizNavigation = useQuizNavigation("aula", () => setActiveTab("quiz"));
+  function selectTab(tab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    window.history.replaceState(null, "", url);
+    setActiveTab(tab);
+  }
   const [lezioniAssegnate, setLezioniAssegnate] = useState([]);
   const [loadingLezioni, setLoadingLezioni] = useState(false);
   const headerRef = useRef(null);
@@ -997,7 +1005,7 @@ export default function AulaContent({ initialClienteId = null, hideSidebar = fal
               return (
                 <button
                   key={sez}
-                  onClick={() => setActiveTab(sez)}
+                  onClick={() => selectTab(sez)}
                   style={{
                     ...tagButton,
                     background: isActive ? coloreTema : `${coloreTema}15`,
@@ -1225,7 +1233,7 @@ export default function AulaContent({ initialClienteId = null, hideSidebar = fal
                   return (
                     <button
                       key={tab}
-                      onClick={() => setActiveTab(tab)}
+                      onClick={() => selectTab(tab)}
                       style={{
                         flex: 1,
                         background: "transparent",
@@ -1326,7 +1334,7 @@ export default function AulaContent({ initialClienteId = null, hideSidebar = fal
           )}
           {activeTab === 'quiz' && targetClienteId && (
             <div style={{ marginTop: 14, width: '100%' }}>
-              <QuizPanelAula clienteId={targetClienteId} coloreTema={coloreTema} />
+              <QuizPanelAula clienteId={targetClienteId} coloreTema={coloreTema} navigation={quizNavigation} />
             </div>
           )}
           {activeTab === 'lezioni' && targetClienteId && (

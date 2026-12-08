@@ -5,6 +5,7 @@ import QuizPlayer from "./QuizPlayer";
 import AssegnaQuizModal from "./AssegnaQuizModal";
 import StatiStudenti from "./StatiStudenti";
 import Spinner from "../Spinner";
+import { useQuizNavigation } from "./useQuizNavigation";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
 
@@ -935,7 +936,9 @@ export default function QuizEditor({
   const [importError, setImportError] = useState("");
   const [importDraft, setImportDraft] = useState<{ titolo: string; domande: Domanda[] } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [previewQuizId, setPreviewQuizId] = useState<number | null>(null);
+  const previewNavigation = useQuizNavigation("quiz-editor");
+  const previewQuizId = previewNavigation.quizId;
+  const setPreviewQuizId = previewNavigation.open;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function handleFileDrop(file: File) {
@@ -1131,7 +1134,7 @@ export default function QuizEditor({
       )}
 
       {previewQuizId !== null && (
-        <QuizPlayer quizId={previewQuizId} onClose={() => setPreviewQuizId(null)} previewMode={true} fullScreen={true} />
+        <QuizPlayer quizId={previewQuizId} onClose={previewNavigation.close} confirmBack={previewNavigation.confirmBack} previewMode={true} fullScreen={true} />
       )}
     </div>
   );

@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import QuizPlayer, { QuizListLezione } from "../../components/quiz/QuizPlayer";
+import { useQuizNavigation } from "../../components/quiz/useQuizNavigation";
 import { FullPageSpinner } from "../../components/Spinner";
 import AssegnaLezioneModal from "../../components/lezioni/AssegnaLezioneModal";
 
@@ -283,6 +284,7 @@ function LezioneDetailPageInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState(searchParams?.get("tab") || null);
+  const quizNavigation = useQuizNavigation(`lezione:${id}`, () => setTab("quiz"));
   const [saving, setSaving] = useState(false);
   const [iframeHeight, setIframeHeight] = useState(620);
 
@@ -473,16 +475,24 @@ function LezioneDetailPageInner() {
 
   // Seleziona tab iniziale
   useEffect(() => {
-    if (!argomento) return;
+    if (!argomento || quizNavigation.quizId !== null) return;
     const urlTab = searchParams?.get("tab");
     const available = [];
     if (argomento.mappaHtml) available.push("mappa");
     if (argomento.teoriaHtml) available.push("teoria");
     if (argomento.eserciziHtml) available.push("esercizi");
     if (argomento.strumentiHtml) available.push("strumenti");
+    available.push("quiz");
     if (urlTab && available.includes(urlTab)) { setTab(urlTab); return; }
-    if (available.length > 0) setTab(available[0]);
-  }, [argomento, searchParams]);
+    if (available.length > 1) setTab(available[0]);
+  }, [argomento, searchParams, quizNavigation.quizId]);
+
+  function selectTab(nextTab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", nextTab);
+    window.history.replaceState(null, "", url);
+    setTab(nextTab);
+  }
 
   async function handleToggleScaricabile() {
     const res = await fetch("/api/lezioni/" + id, {
@@ -920,7 +930,7 @@ function LezioneDetailPageInner() {
         <>
           <div style={{ display: "flex", alignItems: "center", borderBottom: "2px solid #dbe4f1" }}>
             {tuttiTab.map(s => (
-              <button key={s.key} onClick={() => setTab(s.key)} style={{ border: "none", borderBottom: tab === s.key ? "3px solid #1cb0f6" : "3px solid transparent", borderRadius: 0, padding: "10px 22px", fontWeight: 600, fontSize: 14, cursor: "pointer", background: "transparent", color: tab === s.key ? "#1cb0f6" : "#4268b3", marginBottom: -2 }}>
+              <button key={s.key} onClick={() => selectTab(s.key)} style={{ border: "none", borderBottom: tab === s.key ? "3px solid #1cb0f6" : "3px solid transparent", borderRadius: 0, padding: "10px 22px", fontWeight: 600, fontSize: 14, cursor: "pointer", background: "transparent", color: tab === s.key ? "#1cb0f6" : "#4268b3", marginBottom: -2 }}>
                 {s.label}
               </button>
             ))}
@@ -957,7 +967,7 @@ function LezioneDetailPageInner() {
                     </a>
                   </div>
                 )}
-                <QuizListLezione lezioneId={Number(id)} isAdmin={isAdmin} />
+                <QuizListLezione lezioneId={Number(id)} isAdmin={isAdmin} navigation={quizNavigation} />
               </div>
             ) : currentHtml ? (
               <iframe key={tab} srcDoc={injectIframeNav(currentHtml)} style={{ width: "100%", height: iframeHeight, border: "none", display: "block", overflow: "hidden" }} sandbox="allow-scripts allow-same-origin allow-forms" />

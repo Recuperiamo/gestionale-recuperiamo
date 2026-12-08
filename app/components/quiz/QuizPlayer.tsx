@@ -1,10 +1,11 @@
 // @ts-nocheck
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type MutableRefObject } from "react";
 import { useSession } from "next-auth/react";
 import Spinner from "../Spinner";
 import QuizStato from "./QuizStato";
 import { statoQuiz } from "../../lib/statoQuiz";
+import type { QuizNavigation } from "./useQuizNavigation";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
 interface FiguraDomanda { svg: string; alt: string; }
@@ -228,10 +229,9 @@ function RisultatiView({ quiz, tentativo, previewMode }) {
 }
 
 // ── Lista quiz per lezione (studente) ─────────────────────────────────────────
-export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: number; isAdmin?: boolean }) {
+export function QuizListLezione({ lezioneId, isAdmin = false, navigation }: { lezioneId: number; isAdmin?: boolean; navigation: QuizNavigation }) {
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [aperto, setAperto] = useState(null);
   const [error, setError] = useState(null);
 
   async function loadQuizzes() {
@@ -258,10 +258,10 @@ export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: num
     }
   }
 
-  useEffect(() => { loadQuizzes(); }, [lezioneId, isAdmin]);
+  useEffect(() => { if (navigation.quizId === null) loadQuizzes(); }, [lezioneId, isAdmin, navigation.quizId]);
 
+  if (navigation.quizId !== null) return <QuizPlayer quizId={navigation.quizId} onClose={navigation.close} confirmBack={navigation.confirmBack} previewMode={isAdmin} fullScreen />;
   if (loading) return <Spinner text="Carico i test..." />;
-  if (aperto !== null) return <QuizPlayer quizId={aperto} onClose={() => { setAperto(null); loadQuizzes(); }} previewMode={isAdmin} fullScreen />;
   if (error) return <div role="alert" style={{ textAlign: "center", padding: "40px 20px", color: "#b91c1c", fontSize: 13 }}>{error}</div>;
   if (quizzes.length === 0) return <div style={{ textAlign: "center", padding: "40px 20px", color: "#aaa", fontSize: 13 }}>Nessun test disponibile.</div>;
 
@@ -281,7 +281,7 @@ export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: num
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, flexWrap: "wrap" }}>
               {stato && <QuizStato stato={stato} />}
               {!isAdmin && fatto && p !== null && <span style={{ background: scoreBg(p), color: scoreColor(p), borderRadius: 20, padding: "3px 12px", fontWeight: 800, fontSize: 12 }}>{stato === "in_correzione" ? "Provvisorio: " : ""}{p}%</span>}
-              <button onClick={() => setAperto(q.id)} style={{ background: fatto ? "#e3eefe" : "#1cb0f6", color: fatto ? "#20489a" : "#fff", border: "none", borderRadius: 8, padding: "8px 18px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              <button onClick={() => navigation.open(q.id)} style={{ background: fatto ? "#e3eefe" : "#1cb0f6", color: fatto ? "#20489a" : "#fff", border: "none", borderRadius: 8, padding: "8px 18px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
                 {isAdmin ? "Anteprima" : fatto ? p === null ? "Continua" : "Rivedi" : stato === "in_corso" ? "Riprendi" : "Inizia"}
               </button>
             </div>
@@ -293,8 +293,8 @@ export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: num
 }
 
 // ── QuizPlayer principale ──────────────────────────────────────────────────────
-export default function QuizPlayer({ quizId, onClose, previewMode = false, fullScreen = false }: {
-  quizId: number; onClose?: () => void; previewMode?: boolean; fullScreen?: boolean;
+export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode = false, fullScreen = false }: {
+  quizId: number; onClose?: () => void; confirmBack?: MutableRefObject<(() => boolean) | null>; previewMode?: boolean; fullScreen?: boolean;
 }) {
   const { data: session, status: sessionStatus } = useSession();
   const clienteId = session?.user?.clienteId;
@@ -314,6 +314,20 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [draftMessage, setDraftMessage] = useState("");
   const [avvioState, setAvvioState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
+  function confermaUscita() {
+    if (loading || !quiz || inviato) return true;
+    const message = localDraftKey
+      ? "Vuoi uscire dal test? Le risposte della bozza restano salvate solo in questo browser."
+      : "Vuoi abbandonare il test? Le risposte inserite non verranno salvate.";
+    return confirm(message);
+  }
+
+  useEffect(() => {
+    if (!confirmBack) return;
+    confirmBack.current = confermaUscita;
+    return () => { confirmBack.current = null; };
+  }, [confirmBack, loading, quiz, inviato, localDraftKey]);
 
   async function registraAvvio() {
     setAvvioState("saving");
@@ -647,16 +661,7 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
   );
 
   if (fullScreen) {
-    const handleEsci = onClose
-      ? (!inviato
-          ? () => {
-              const message = localDraftKey
-                ? "Vuoi uscire dal test? Le risposte della bozza restano salvate solo in questo browser."
-                : "Vuoi abbandonare il test? Le risposte inserite non verranno salvate.";
-              if (confirm(message)) onClose();
-            }
-          : onClose)
-      : undefined;
+    const handleEsci = onClose ? () => { if (confermaUscita()) onClose(); } : undefined;
     return (
       <FullScreenWrap
         title={quiz.titolo}
