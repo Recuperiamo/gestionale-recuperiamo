@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '../../../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
+import { isDomandaManuale } from '../../../../../lib/statoQuiz'
 
 const prisma = new PrismaClient()
 
@@ -20,7 +21,7 @@ export async function PATCH(req, { params }) {
     return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
   }
 
-  const tid = Number(params.tid)
+  const tid = Number((await params).tid)
   const body = await req.json()
   const correzioneManuale = body.correzioneManuale || {}
 
@@ -35,7 +36,7 @@ export async function PATCH(req, { params }) {
   let totaleAuto = 0
   for (let i = 0; i < domande.length; i++) {
     const d = domande[i]
-    if (d.tipo === 'testo_libero') continue
+    if (isDomandaManuale(d)) continue
     totaleAuto++
     const r = risposte[String(i)]
     if (!r) continue
@@ -52,7 +53,7 @@ export async function PATCH(req, { params }) {
   let pesoTotaleManuali = 0
   for (let i = 0; i < domande.length; i++) {
     const d = domande[i]
-    if (d.tipo !== 'testo_libero') continue
+    if (!isDomandaManuale(d)) continue
     const peso = Number(d.peso) >= 1 ? Math.round(Number(d.peso)) : 1
     pesoTotaleManuali += peso
     const corr = (correzioneManuale as Record<string, any>)[String(i)]
@@ -83,7 +84,10 @@ export async function DELETE(req, { params }) {
     return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 })
   }
 
-  const tid = Number(params.tid)
-  await prisma.tentativoQuiz.delete({ where: { id: tid } })
+  const tid = Number((await params).tid)
+  await prisma.$transaction(async tx => {
+    const tentativo = await tx.tentativoQuiz.delete({ where: { id: tid } })
+    await tx.avvioQuiz.deleteMany({ where: { quizId: tentativo.quizId, clienteId: tentativo.clienteId } })
+  })
   return NextResponse.json({ ok: true })
 }

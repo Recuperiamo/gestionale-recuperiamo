@@ -5,6 +5,14 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Navbar from "../components/Navbar";
 import { FullPageSpinner } from "../components/Spinner";
+import AiutoNotifiche from "../components/notifiche/AiutoNotifiche";
+import { rilevaDispositivoPush } from "../lib/diagnosticaPush";
+
+declare global {
+  interface Navigator {
+    standalone?: boolean;
+  }
+}
 
 type Notifica = { id: number; titolo: string; messaggio: string; link: string; lettaAt: string | null; createdAt: string };
 
@@ -19,8 +27,10 @@ export default function NotifichePage() {
   const [items, setItems] = useState<Notifica[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pushState, setPushState] = useState<"checking" | "off" | "on" | "unsupported">("checking");
+  const [pushState, setPushState] = useState<"checking" | "off" | "on" | "unsupported" | "error">("checking");
   const [pushMessage, setPushMessage] = useState("");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -33,9 +43,29 @@ export default function NotifichePage() {
       .then(data => { if (!Array.isArray(data.notifiche)) throw new Error("Risposta non valida."); setItems(data.notifiche); setHasMore(data.notifiche.length === 100); })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
+    const ios = rilevaDispositivoPush(navigator.userAgent, navigator.platform, navigator.maxTouchPoints, false).sistema === "ios";
+    const standalone = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+    if (!window.isSecureContext) {
+      setPushState("unsupported");
+      setPushMessage("Le notifiche push richiedono una connessione HTTPS.");
+      setHelpOpen(true);
+      return;
+    }
+    if (ios && !standalone) {
+      setPushState("unsupported");
+      setPushMessage("Su iPhone e iPad apri la piattaforma dalla schermata Home per attivare le push.");
+      setHelpOpen(true);
+      return;
+    }
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
       setPushState("unsupported");
+      setPushMessage("Le notifiche push non sono disponibili in questo browser o dispositivo.");
+      setHelpOpen(true);
       return;
+    }
+    if (Notification.permission === "denied") {
+      setPushMessage("Il permesso per le notifiche è bloccato. Controlla browser e dispositivo.");
+      setHelpOpen(true);
     }
     navigator.serviceWorker.getRegistration("/").then(async registration => {
       const subscription = await registration?.pushManager.getSubscription();
@@ -45,7 +75,12 @@ export default function NotifichePage() {
       const data = await res.json();
       if (!Array.isArray(data.endpoints)) throw new Error("Risposta non valida.");
       setPushState(data.endpoints.includes(subscription.endpoint) ? "on" : "off");
-    }).catch(() => { setPushState("off"); setPushMessage("Impossibile verificare lo stato delle notifiche push."); });
+    }).catch(error => {
+      console.error("[notifiche] Verifica push non riuscita:", error);
+      setPushState("error");
+      setPushMessage("Impossibile verificare lo stato delle notifiche push. Ricarica la pagina e riprova.");
+      setHelpOpen(true);
+    });
   }, [status, session, router]);
 
   async function loadMore() {
@@ -64,11 +99,13 @@ export default function NotifichePage() {
 
   async function activate() {
     setPushMessage("");
+    setPushBusy(true);
     try {
       const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-      if (!key) throw new Error("Notifiche push non ancora configurate.");
+      if (!key) throw new Error("Notifiche push non configurate sulla piattaforma. Contatta lo staff.");
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") throw new Error("Permesso non concesso. Controlla le impostazioni del browser.");
+      if (permission === "denied") throw new Error("Il permesso per le notifiche è bloccato. Controlla browser e dispositivo.");
+      if (permission !== "granted") throw new Error("Il permesso non è stato concesso. Riprova e consenti le notifiche.");
       const registration = await navigator.serviceWorker.register("/sw.js");
       const subscription = await registration.pushManager.getSubscription() ||
         await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKey(key) });
@@ -77,11 +114,24 @@ export default function NotifichePage() {
       if (!res.ok) throw new Error(data.error || "Impossibile attivare le notifiche.");
       setPushState("on");
       setPushMessage("Notifiche push attivate su questo dispositivo.");
-    } catch (e) { setPushMessage(e instanceof Error ? e.message : "Impossibile attivare le notifiche."); }
+    } catch (e) {
+      console.error("[notifiche] Attivazione push non riuscita:", e);
+      if (e instanceof DOMException) {
+        setPushMessage(e.name === "NotAllowedError"
+          ? "Il browser non ha consentito l'attivazione. Controlla i permessi di browser e dispositivo."
+          : "Il browser non è riuscito ad attivare le notifiche. Controlla la connessione e i permessi, poi riprova.");
+      } else {
+        setPushMessage(e instanceof TypeError
+          ? "Il browser non è riuscito ad attivare le notifiche. Controlla la connessione e i permessi, poi riprova."
+          : e instanceof Error ? e.message : "Impossibile attivare le notifiche. Verifica la connessione e riprova.");
+      }
+      setHelpOpen(true);
+    } finally { setPushBusy(false); }
   }
 
   async function disable() {
     setPushMessage("");
+    setPushBusy(true);
     try {
       const registration = await navigator.serviceWorker.getRegistration("/");
       const subscription = await registration?.pushManager.getSubscription();
@@ -92,7 +142,11 @@ export default function NotifichePage() {
       }
       setPushState("off");
       setPushMessage("Notifiche push disattivate su questo dispositivo.");
-    } catch (e) { setPushMessage(e instanceof Error ? e.message : "Impossibile disattivare le notifiche."); }
+    } catch (e) {
+      console.error("[notifiche] Disattivazione push non riuscita:", e);
+      setPushMessage(e instanceof Error ? e.message : "Impossibile disattivare le notifiche.");
+      setHelpOpen(true);
+    } finally { setPushBusy(false); }
   }
 
   async function open(item: Notifica) {
@@ -112,12 +166,14 @@ export default function NotifichePage() {
         <h1 style={{ fontSize: 26, fontWeight: 700, color: "#20489a" }}>Notifiche</h1>
         <div style={{ margin: "16px 0", padding: 16, background: "#f5f8ff", borderRadius: 10 }}>
           <strong>Notifiche push</strong>
-          <p style={{ fontSize: 13, margin: "6px 0" }}>Su iPhone e iPad aggiungi prima la piattaforma alla schermata Home e aprila da lì.</p>
-          {pushState === "checking" ? <p>Verifica delle notifiche push…</p> : pushState === "unsupported" ? <p>Il browser non supporta le notifiche push.</p> :
-            <button type="button" onClick={pushState === "on" ? disable : activate} style={{ background: "#20489a", color: "#fff", padding: "8px 14px", borderRadius: 8 }}>
-              {pushState === "on" ? "Disattiva su questo dispositivo" : "Attiva su questo dispositivo"}
+          <p style={{ fontSize: 13, margin: "6px 0" }}>Attivale su ogni dispositivo su cui vuoi riceverle.</p>
+          {pushState === "checking" ? <p>Verifica delle notifiche push…</p> : pushState === "error" ?
+            <button type="button" onClick={() => window.location.reload()}>Ricarica la pagina</button> : pushState === "unsupported" ? null :
+            <button type="button" onClick={pushState === "on" ? disable : activate} disabled={pushBusy} style={{ background: "#20489a", color: "#fff", padding: "8px 14px", borderRadius: 8 }}>
+              {pushBusy ? "Attendi…" : pushState === "on" ? "Disattiva su questo dispositivo" : "Attiva su questo dispositivo"}
             </button>}
           {pushMessage && <p role="status" style={{ fontSize: 13, marginTop: 8 }}>{pushMessage}</p>}
+          <AiutoNotifiche open={helpOpen} onToggle={() => setHelpOpen(value => !value)} />
         </div>
         {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
         {!error && items.length === 0 && <p>Nessuna notifica.</p>}

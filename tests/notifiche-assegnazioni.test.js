@@ -5,7 +5,7 @@ const ts = require("typescript");
 function loadModule(relativePath, dependencies) {
   const filename = path.join(__dirname, "..", relativePath);
   const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   const localRequire = name => {
@@ -116,7 +116,7 @@ describe("Assegnazione manuale dei test", () => {
       expect(notifications.map(n => [n.clienteId, n.link])).toEqual([[2, "/lezioni/4"]]);
       await route.POST(request([1, 2]), params);
       expect(notifications).toHaveLength(1);
-      expect(push.mock.calls.map(call => call[0])).toEqual([[2], []]);
+      expect(push.mock.calls).toEqual([[[2], "lezione"], [[], "lezione"]]);
     });
   });
 
@@ -177,7 +177,7 @@ describe("Assegnazione manuale dei test", () => {
     expect((await route.POST(request([1, 2, 3]), params)).body.assegnati).toBe(1);
     expect(notifications.map(n => n.clienteId)).toEqual([1, 2, 3]);
     expect(notifications.every(n => n.link === "/aula?tab=quiz")).toBe(true);
-    expect(push.mock.calls.map(call => call[0])).toEqual([[1, 2], [3]]);
+    expect(push.mock.calls).toEqual([[[1, 2], "quiz"], [[3], "quiz"]]);
   });
 
   test("se la push fallisce segnala l'errore senza perdere l'assegnazione", async () => {
@@ -192,5 +192,301 @@ describe("Assegnazione manuale dei test", () => {
     db.client.findMany.mockResolvedValue([]);
     expect((await route.POST(request([1]), params)).status).toBe(400);
     expect(tx.assegnazioneQuiz.createManyAndReturn).not.toHaveBeenCalled();
+  });
+});
+
+describe("Stato dei test", () => {
+  const { statoQuiz } = loadModule("app/lib/statoQuiz.ts", {});
+  const domande = [{ tipo: "mcq" }, { tipo: "testo_libero" }, { tipo: "completamento", rispostaCorretta: "" }];
+
+  test("distingue test non iniziati, iniziati e consegnati", () => {
+    expect(statoQuiz(null, false, domande)).toBe("da_iniziare");
+    expect(statoQuiz(null, true, domande)).toBe("in_corso");
+    expect(statoQuiz({ punteggio: null, correzioneManuale: null }, true, domande)).toBe("in_correzione");
+  });
+
+  test("una correzione parziale resta in attesa anche con punteggio provvisorio", () => {
+    const parziale = { punteggio: 50, correzioneManuale: { 1: { livello: "completo" } } };
+    expect(statoQuiz(parziale, true, domande)).toBe("in_correzione");
+    expect(statoQuiz({ ...parziale, correzioneManuale: { ...parziale.correzioneManuale, 2: { corretto: false } } }, true, domande)).toBe("concluso");
+    expect(statoQuiz({ punteggio: 0, correzioneManuale: null }, false, [{ tipo: "mcq" }])).toBe("concluso");
+  });
+});
+
+describe("Registrazione dell'avvio", () => {
+  let session;
+  const access = jest.fn();
+  const upsert = jest.fn().mockResolvedValue({});
+  const route = loadModule("app/api/quiz/[id]/avvio/route.ts", {
+    "next/server": { NextResponse: response },
+    "next-auth": { getServerSession: async () => session },
+    "../../../auth/[...nextauth]/authOptions": { authOptions: {} },
+    "../../../../lib/prisma": { prisma: { avvioQuiz: { upsert } } },
+    "../../../../lib/quizAccess": { studentePuoAccedereQuiz: access },
+  });
+
+  test("la correzione include le domande di completamento a valutazione manuale", async () => {
+    const update = jest.fn(async ({ data }) => data);
+    const prisma = {
+      tentativoQuiz: {
+        findUnique: async () => ({
+          quiz: { domande: [{ tipo: "mcq", rispostaCorretta: "sì" }, { tipo: "completamento", rispostaCorretta: "" }] },
+          risposte: { 0: "sì", 1: "risposta libera" },
+        }),
+        update,
+      },
+    };
+    const route = loadModule("app/api/quiz/[id]/tentativo/[tid]/route.ts", {
+      "next/server": { NextResponse: response },
+      "next-auth": { getServerSession: async () => ({ user: { role: "admin" } }) },
+      "../../../../auth/[...nextauth]/authOptions": { authOptions: {} },
+      "@prisma/client": { PrismaClient: function () { return prisma; } },
+      "../../../../../lib/statoQuiz": loadModule("app/lib/statoQuiz.ts", {}),
+    });
+    const result = await route.PATCH({ json: async () => ({ correzioneManuale: { 1: { livello: "completo" } } }) }, {
+      params: Promise.resolve({ id: "4", tid: "12" }),
+    });
+    expect(result.body.punteggio).toBe(100);
+  });
+
+  test("gli stati dello staff includono gli studenti assegnati senza tentativo", async () => {
+    let session = { user: { role: "operatore" } };
+    const quiz = {
+      domande: [{ tipo: "mcq" }],
+      assegnazioni: [
+        { clienteId: 1, cliente: { nome: "Anna", cognome: "Test", nomeReferente: "Referente" } },
+        { clienteId: 2, cliente: { nome: null, cognome: null, nomeReferente: "Luca" } },
+      ],
+      avvii: [{ clienteId: 1 }],
+      tentativi: [{ clienteId: 2, punteggio: 0, correzioneManuale: null }],
+    };
+    const route = loadModule("app/api/quiz/[id]/stati/route.ts", {
+      "next/server": { NextResponse: response },
+      "next-auth": { getServerSession: async () => session },
+      "../../../auth/[...nextauth]/authOptions": { authOptions: {} },
+      "../../../../lib/prisma": { prisma: { quiz: { findUnique: async () => quiz } } },
+      "../../../../lib/statoQuiz": loadModule("app/lib/statoQuiz.ts", {}),
+    });
+    const params = { params: Promise.resolve({ id: "4" }) };
+    expect((await route.GET({}, params)).body).toEqual([
+      { clienteId: 1, nome: "Anna Test", stato: "in_corso" },
+      { clienteId: 2, nome: "Luca", stato: "concluso" },
+    ]);
+    session = { user: { role: "cliente", clienteId: 1 } };
+    expect((await route.GET({}, params)).status).toBe(401);
+  });
+  const params = { params: Promise.resolve({ id: "4" }) };
+
+  beforeEach(() => {
+    session = { user: { role: "cliente", clienteId: 7 } };
+    access.mockReset();
+    upsert.mockClear();
+  });
+
+  test("nega l'avvio di test non assegnati o a utenti staff", async () => {
+    access.mockResolvedValue(false);
+    expect((await route.POST({}, params)).status).toBe(403);
+    session.user.role = "admin";
+    expect((await route.POST({}, params)).status).toBe(401);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  test("registra soltanto l'avvio dell'utente autorizzato senza modificare la data iniziale", async () => {
+    access.mockResolvedValue(true);
+    expect((await route.POST({}, params)).status).toBe(200);
+    expect(upsert).toHaveBeenCalledWith({
+      where: { quizId_clienteId: { quizId: 4, clienteId: 7 } },
+      create: { quizId: 4, clienteId: 7 },
+      update: {},
+    });
+  });
+
+  describe("Personalizzazione delle push", () => {
+    const sendNotification = jest.fn().mockResolvedValue({});
+    const prisma = {
+      pushSubscription: {
+        findMany: jest.fn().mockResolvedValue([{ id: 1, endpoint: "https://fcm.googleapis.com/test", p256dh: "key", auth: "auth" }]),
+        deleteMany: jest.fn(),
+      },
+    };
+    const { inviaPushStudenti } = loadModule("app/lib/notifiche.ts", {
+      "./prisma": { prisma },
+      "web-push": { setVapidDetails: jest.fn(), sendNotification },
+    });
+    let original;
+    beforeEach(() => {
+      original = {
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
+        VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+        VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+      };
+      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = "test-public";
+      process.env.VAPID_PRIVATE_KEY = "test-private";
+      process.env.VAPID_SUBJECT = "mailto:test@example.test";
+      sendNotification.mockClear();
+    });
+    afterEach(() => {
+      for (const [key, value] of Object.entries(original)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+
+    test.each([
+      ["quiz", "Ti è stato assegnato un nuovo test."],
+      ["lezione", "Ti è stata assegnata una nuova lezione."],
+      ["materiale", "È stato caricato nuovo materiale nella tua aula."],
+    ])("invia per %s un messaggio specifico senza dettagli personali", async (evento, messaggio) => {
+      expect(await inviaPushStudenti([7], evento)).toBe(0);
+      const payload = JSON.parse(sendNotification.mock.calls[0][1]);
+      expect(payload).toEqual({ title: "Recuperiamo", body: messaggio, url: "/notifiche" });
+    });
+  });
+
+  describe("Rilevamento dispositivo per l'aiuto push", () => {
+    const { rilevaDispositivoPush } = loadModule("app/lib/diagnosticaPush.ts", {});
+
+    test.each([
+      ["Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile Safari/537.36", "Linux", 5, true, "android", "brave"],
+      ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1", "iPhone", 5, false, "ios", "safari"],
+      ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/17.0 Safari/605.1", "MacIntel", 5, false, "ios", "safari"],
+      ["Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36 Edg/120", "Win32", 0, false, "windows", "edge"],
+      ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Firefox/120", "MacIntel", 0, false, "macos", "firefox"],
+    ])("sceglie istruzioni coerenti con il dispositivo", (ua, platform, touches, brave, sistema, browser) => {
+      expect(rilevaDispositivoPush(ua, platform, touches, brave)).toEqual({ sistema, browser });
+    });
+  });
+
+  test("un caricamento multiplo invia una sola push di materiale", async () => {
+    const push = jest.fn().mockResolvedValue(0);
+    const createMany = jest.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    const db = { $transaction: fn => fn({
+      materialeDidattico: { create: async () => ({
+        id: 1, nomeOriginale: "file.pdf", titolo: "Materiale", clienteId: 7,
+        sezione: "MATERIALE", updatedAt: new Date("2026-01-01"), mimeType: "application/pdf",
+      }) },
+      notificaStudente: { createMany },
+    }) };
+    const route = loadModule("app/api/materiale/route.ts", {
+      "next/server": { NextResponse: response },
+      "next-auth": { getServerSession: async () => ({ user: { role: "admin", email: "staff@example.test" } }) },
+      "../auth/[...nextauth]/authOptions": { authOptions: {} },
+      "../../../lib/prisma": { prisma: db },
+      "../../lib/storage": { uploadFile: async () => ({ url: "https://example.test/file", provider: "test" }), deleteFile: jest.fn() },
+      cloudinary: { v2: {} },
+      "../../lib/notifiche": { inviaPushStudenti: push },
+    });
+    const fields = {
+      file: { size: 10, name: "file.pdf", type: "application/pdf" },
+      clienteId: "7", titolo: "Materiale", sezione: "MATERIALE", uploadBatchId: "batch-test",
+    };
+    const request = { formData: async () => ({ get: key => fields[key] || null }) };
+    await route.POST(request);
+    await route.POST(request);
+    expect(push.mock.calls).toEqual([[[7], "materiale"]]);
+  });
+
+  describe("Aiuto e attivazione delle push", () => {
+    const React = require("react");
+    const { render, screen, fireEvent, cleanup } = require("@testing-library/react");
+    const diagnostica = loadModule("app/lib/diagnosticaPush.ts", {});
+    const AiutoNotifiche = loadModule("app/components/notifiche/AiutoNotifiche.tsx", {
+      "../../lib/diagnosticaPush": diagnostica,
+    }).default;
+    const router = { replace: jest.fn(), push: jest.fn() };
+    const session = { user: { role: "cliente" } };
+    const Page = loadModule("app/notifiche/page.tsx", {
+      "next-auth/react": { useSession: () => ({ status: "authenticated", data: session }) },
+      "next/navigation": { useRouter: () => router },
+      "../components/Navbar": { __esModule: true, default: () => null },
+      "../components/Spinner": { FullPageSpinner: () => React.createElement("div", null, "Caricamento") },
+      "../components/notifiche/AiutoNotifiche": { __esModule: true, default: AiutoNotifiche },
+      "../lib/diagnosticaPush": diagnostica,
+    }).default;
+    let saved;
+    let publicKey;
+
+    beforeEach(() => {
+      saved = [
+        [window, "isSecureContext"], [window, "matchMedia"], [window, "PushManager"], [window, "Notification"],
+        [window, "fetch"], [navigator, "serviceWorker"], [navigator, "userAgent"], [navigator, "platform"], [navigator, "maxTouchPoints"],
+      ].map(([object, key]) => [object, key, Object.getOwnPropertyDescriptor(object, key)]);
+      publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = "test-key";
+      Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+      Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false }) });
+      Object.defineProperty(window, "PushManager", { configurable: true, value: function () {} });
+      Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "default", requestPermission: jest.fn().mockResolvedValue("granted") } });
+      Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Windows NT 10.0) Chrome/120" });
+      Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
+      Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 0 });
+      Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {
+        getRegistration: jest.fn().mockResolvedValue(undefined),
+        register: jest.fn().mockResolvedValue({ pushManager: {
+          getSubscription: async () => ({ endpoint: "https://fcm.googleapis.com/test", toJSON: () => ({}) }),
+        } }),
+      } });
+      window.fetch = jest.fn(async url => url === "/api/notifiche"
+        ? { ok: true, json: async () => ({ notifiche: [] }) }
+        : { ok: false, json: async () => ({ error: "Notifiche push non ancora configurate." }) });
+    });
+
+    afterEach(() => {
+      cleanup();
+      for (const [object, key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(object, key, descriptor);
+        else delete object[key];
+      }
+      if (publicKey === undefined) delete process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      else process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = publicKey;
+      jest.restoreAllMocks();
+    });
+
+    test("spiega il permesso negato e permette di correggere il dispositivo rilevato", async () => {
+      window.Notification.permission = "denied";
+      render(React.createElement(Page));
+      expect(await screen.findByText(/permesso per le notifiche è bloccato/i)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Dispositivo"), { target: { value: "android" } });
+      fireEvent.change(screen.getByLabelText("Browser"), { target: { value: "brave" } });
+      expect(screen.getByText(/In Brave apri menu/)).toBeInTheDocument();
+      expect(screen.getByText(/Impostazioni Android → App → Brave/)).toBeInTheDocument();
+    });
+
+    test("spiega il requisito HTTPS senza proporre l'attivazione", async () => {
+      Object.defineProperty(window, "isSecureContext", { configurable: true, value: false });
+      render(React.createElement(Page));
+      expect(await screen.findByText(/richiedono una connessione HTTPS/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Attiva su questo dispositivo" })).not.toBeInTheDocument();
+    });
+
+    test("su iPad richiede l'apertura dalla schermata Home", async () => {
+      Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
+      Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+      render(React.createElement(Page));
+      expect(await screen.findByText(/apri la piattaforma dalla schermata Home/)).toBeInTheDocument();
+      expect(screen.getByText(/iOS\/iPadOS 16.4/)).toBeInTheDocument();
+    });
+
+    test("spiega quando il browser non supporta le push", async () => {
+      delete window.PushManager;
+      render(React.createElement(Page));
+      expect(await screen.findByText(/push non sono disponibili/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Attiva su questo dispositivo" })).not.toBeInTheDocument();
+    });
+
+    test("mostra l'errore quando la configurazione sul server manca", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      render(React.createElement(Page));
+      fireEvent.click(await screen.findByRole("button", { name: "Attiva su questo dispositivo" }));
+      expect(await screen.findByText("Notifiche push non ancora configurate.")).toBeInTheDocument();
+    });
+
+    test("non attribuisce con certezza al permesso un errore generico del browser", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      navigator.serviceWorker.register.mockRejectedValue(new DOMException("Non consentito", "NotAllowedError"));
+      render(React.createElement(Page));
+      fireEvent.click(await screen.findByRole("button", { name: "Attiva su questo dispositivo" }));
+      expect(await screen.findByText(/Il browser non ha consentito l'attivazione/)).toBeInTheDocument();
+    });
   });
 });

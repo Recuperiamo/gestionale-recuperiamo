@@ -99,6 +99,7 @@ model Client {
   visualizzazioniLezione LezioneVisualizzazione[]
   fatture            Fattura[]
   quizAssegnati      AssegnazioneQuiz[]
+  quizAvviati        AvvioQuiz[]
   notifiche          NotificaStudente[]
   pushSubscriptions  PushSubscription[]
 
@@ -546,6 +547,18 @@ model Quiz {
   lezioni   QuizLezione[]
   tentativi TentativoQuiz[]
   assegnazioni AssegnazioneQuiz[]
+  avvii     AvvioQuiz[]
+}
+
+model AvvioQuiz {
+  quizId    Int
+  clienteId Int
+  startedAt DateTime @default(now())
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  cliente   Client   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@id([quizId, clienteId])
+  @@index([clienteId])
 }
 
 model AssegnazioneQuiz {

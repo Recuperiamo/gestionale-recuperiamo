@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { assegnazioneQuizManualeAttiva } from '../../../lib/quizAccess'
+import { statoQuiz } from '../../../lib/statoQuiz'
 
 const prisma = new PrismaClient()
 
@@ -31,6 +32,7 @@ export async function GET(req) {
     const assegnazioniQuiz = await prisma.assegnazioneQuiz.findMany({
       where: { clienteId },
       include: { quiz: { include: {
+        avvii: { where: { clienteId }, select: { quizId: true } },
         tentativi: {
           where: { clienteId },
           select: { id: true, punteggio: true, completatoAt: true, correzioneManuale: true },
@@ -42,6 +44,7 @@ export async function GET(req) {
       lezione: { id: 0, titolo: 'Test assegnati', materia: 'Test' },
       quizzes: assegnazioniQuiz.map(({ quiz: q }) => ({
         id: q.id, titolo: q.titolo, numeroDomande: (q.domande as any[]).length, tentativo: q.tentativi[0] || null,
+        stato: statoQuiz(q.tentativi[0] || null, q.avvii.length > 0, q.domande),
       })),
     }] : [])
   }
@@ -50,6 +53,7 @@ export async function GET(req) {
   const assegnazioni = await prisma.assegnazioneLezione.findMany({
     where: { clienteId },
     include: {
+      avvii: { where: { clienteId }, select: { quizId: true } },
       lezione: {
         include: {
           quizzes: {
@@ -78,6 +82,7 @@ export async function GET(req) {
           titolo: q.titolo,
           numeroDomande: (q.domande as any[]).length,
           tentativo: q.tentativi[0] || null,
+          stato: statoQuiz(q.tentativi[0] || null, q.avvii.length > 0, q.domande),
         }))
         .sort((a, b) => a.id - b.id),
     }))

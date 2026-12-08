@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import type { PrismaClient } from "@prisma/client";
+import { authOptions } from "../../../auth/[...nextauth]/authOptions";
+import { prisma } from "../../../../lib/prisma";
+import { studentePuoAccedereQuiz } from "../../../../lib/quizAccess";
+
+const db: PrismaClient = prisma;
+
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await getServerSession(authOptions);
+  const clienteId = Number(session?.user?.clienteId);
+  const quizId = Number((await params).id);
+  if (session?.user?.role !== "cliente" || !Number.isSafeInteger(clienteId) || clienteId <= 0)
+    return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!Number.isSafeInteger(quizId) || quizId <= 0)
+    return NextResponse.json({ error: "Test non valido" }, { status: 400 });
+  if (!await studentePuoAccedereQuiz(quizId, clienteId))
+    return NextResponse.json({ error: "Non autorizzato" }, { status: 403 });
+  await db.avvioQuiz.upsert({
+    where: { quizId_clienteId: { quizId, clienteId } },
+    create: { quizId, clienteId },
+    update: {},
+  });
+  return NextResponse.json({ ok: true });
+}

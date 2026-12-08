@@ -3,11 +3,14 @@
 import { useState, useEffect } from "react";
 import QuizPlayer from "./QuizPlayer";
 import Spinner from "../Spinner";
+import QuizStato, { statiQuiz } from "./QuizStato";
+import type { StatoQuiz } from "../../lib/statoQuiz";
 
 interface QuizItem {
   id: number;
   titolo: string;
   numeroDomande: number;
+  stato: StatoQuiz;
   tentativo: {
     id: number;
     punteggio: number | null;
@@ -63,7 +66,10 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
   }
 
   const totalQuiz = gruppi.reduce((s, g) => s + g.quizzes.length, 0);
-  const completati = gruppi.reduce((s, g) => s + g.quizzes.filter(q => q.tentativo).length, 0);
+  const conteggi = gruppi.flatMap(g => g.quizzes).reduce((acc, q) => {
+    acc[q.stato] = (acc[q.stato] || 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <div style={{ padding: "4px 0" }}>
@@ -71,8 +77,7 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
       <div style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
         {[
           { label: "Test totali", val: totalQuiz, bg: `${coloreTema}15`, color: coloreTema },
-          { label: "Completati", val: completati, bg: "#c7f7d7", color: "#12753a" },
-          { label: "Da fare", val: totalQuiz - completati, bg: "#fef3c7", color: "#92400e" },
+          ...Object.entries(statiQuiz).map(([key, info]) => ({ label: info.label, val: conteggi[key] || 0, bg: info.background, color: info.color })),
         ].map(({ label, val, bg, color }) => (
           <div key={label} style={{ background: bg, borderRadius: 10, padding: "10px 18px", textAlign: "center", minWidth: 80 }}>
             <div style={{ fontSize: 22, fontWeight: 800, color }}>{val}</div>
@@ -94,7 +99,7 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
               {g.quizzes.map(q => {
                 const fatto = !!q.tentativo;
                 const punteggio = q.tentativo?.punteggio;
-                const inCorrezione = fatto && punteggio === null;
+                const inCorrezione = q.stato === "in_correzione";
 
                 return (
                   <div key={q.id} style={{
@@ -117,17 +122,19 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
                           </span>
                         )}
                       </div>
+                      {q.stato === "in_corso" && <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>Le risposte non consegnate restano nel browser in cui sono state inserite.</div>}
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-                      {fatto && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, flexWrap: "wrap" }}>
+                      <QuizStato stato={q.stato} />
+                      {fatto && punteggio !== null && (
                         <span style={{
-                          background: inCorrezione ? "#fef3c7" : punteggio >= 60 ? "#c7f7d7" : "#ffebee",
-                          color: inCorrezione ? "#92400e" : punteggio >= 60 ? "#12753a" : "#c62828",
+                          background: punteggio >= 60 ? "#c7f7d7" : "#ffebee",
+                          color: punteggio >= 60 ? "#12753a" : "#c62828",
                           borderRadius: 20, padding: "3px 12px",
                           fontWeight: 800, fontSize: 13,
                         }}>
-                          {inCorrezione ? "In correzione" : `${punteggio.toFixed(0)}%`}
+                          {inCorrezione ? "Provvisorio: " : ""}{punteggio.toFixed(0)}%
                         </span>
                       )}
                       <button
@@ -141,7 +148,7 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6" }: {
                           cursor: "pointer",
                         }}
                       >
-                        {fatto ? "Rivedi" : "Inizia"}
+                        {fatto ? "Rivedi" : q.stato === "in_corso" ? "Riprendi" : "Inizia"}
                       </button>
                     </div>
                   </div>

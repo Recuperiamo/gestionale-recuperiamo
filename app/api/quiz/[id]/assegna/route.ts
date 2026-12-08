@@ -46,7 +46,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return assegnati.map(a => a.clienteId);
   });
   try {
-    const fallite = await inviaPushStudenti(nuovi);
+    const fallite = await inviaPushStudenti(nuovi, "quiz");
     if (fallite) return NextResponse.json({ assegnati: nuovi.length, avviso: "Test assegnato, ma alcune notifiche push non sono state inviate." });
   } catch (error) {
     console.error("[quiz] Invio push non riuscito; assegnazioni e notifiche conservate.", error);

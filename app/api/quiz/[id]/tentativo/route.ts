@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '../../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { studentePuoAccedereQuiz } from '../../../../lib/quizAccess'
+import { isDomandaManuale } from '../../../../lib/statoQuiz'
 
 const prisma = new PrismaClient()
 
@@ -27,7 +28,7 @@ function calcolaPunteggio(domande, risposte) {
   for (let i = 0; i < domande.length; i++) {
     const d = domande[i]
     const risposta = risposte[String(i)]
-    const isManuale = d.tipo === 'testo_libero' || (d.tipo === 'completamento' && !d.rispostaCorretta?.trim())
+    const isManuale = isDomandaManuale(d)
     if (isManuale) continue
     totaleAuto++
     if (risposta === undefined || risposta === null || risposta === '') continue
@@ -38,7 +39,7 @@ function calcolaPunteggio(domande, risposte) {
     }
   }
 
-  const hasManual = domande.some(d => d.tipo === 'testo_libero' || (d.tipo === 'completamento' && !d.rispostaCorretta?.trim()))
+  const hasManual = domande.some(isDomandaManuale)
   const punteggio = hasManual ? null : totaleAuto > 0 ? (corrette / totaleAuto) * 100 : 100
   return { corrette, totaleAuto, hasManual, punteggio }
 }

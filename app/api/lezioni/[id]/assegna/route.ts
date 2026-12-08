@@ -52,7 +52,7 @@ export async function POST(req, { params }) {
     return creati.map(a => a.clienteId);
   });
   try {
-    const fallite = await inviaPushStudenti(nuovi);
+    const fallite = await inviaPushStudenti(nuovi, 'lezione');
     if (fallite) return NextResponse.json({ ok: true, clienteIds: ids, avviso: 'Lezione assegnata, ma alcune notifiche push non sono state inviate.' });
     return NextResponse.json({ ok: true, clienteIds: ids });
   } catch (error) {

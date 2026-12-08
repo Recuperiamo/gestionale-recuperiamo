@@ -54,6 +54,7 @@ export async function GET(req) {
     orderBy: { createdAt: 'asc' },
     select: {
       id: true, titolo: true, createdAt: true, domande: true,
+      avvii: isAdmin ? false : { where: { clienteId: Number(session.user?.clienteId) }, select: { quizId: true } },
     },
   })
   return NextResponse.json(quizzes)

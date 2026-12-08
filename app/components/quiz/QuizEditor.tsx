@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import QuizPlayer from "./QuizPlayer";
 import AssegnaQuizModal from "./AssegnaQuizModal";
+import StatiStudenti from "./StatiStudenti";
 import Spinner from "../Spinner";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
@@ -249,7 +250,7 @@ function DomandaEditor({ d, idx, onChange, onRemove }: {
 function TentativoDetail({ tentativo, domande, onCorrezione, onAzzerato, quizTitolo }: {
   tentativo: Tentativo;
   domande: Domanda[];
-  onCorrezione: (tid: number, correzione: Record<string, { livello?: string; nota?: string }>) => void;
+  onCorrezione: (tid: number, correzione: Record<string, { livello?: string; nota?: string }>, punteggio: number | null) => void;
   onAzzerato: (tid: number) => void;
   quizTitolo?: string;
 }) {
@@ -365,12 +366,16 @@ function TentativoDetail({ tentativo, domande, onCorrezione, onAzzerato, quizTit
     }
     setSaving(true);
     try {
-      await fetch(`/api/quiz/${tentativo.quizId}/tentativo/${tentativo.id}`, {
+      const response = await fetch(`/api/quiz/${tentativo.quizId}/tentativo/${tentativo.id}`, {
         method: "PATCH", credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ correzioneManuale: corr }),
       });
-      onCorrezione(tentativo.id, corr);
+      if (!response.ok) throw new Error("Impossibile salvare la correzione.");
+      const aggiornato = await response.json();
+      onCorrezione(tentativo.id, corr, aggiornato.punteggio);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Impossibile salvare la correzione.");
     } finally {
       setSaving(false);
     }
@@ -380,10 +385,13 @@ function TentativoDetail({ tentativo, domande, onCorrezione, onAzzerato, quizTit
     if (!confirm(`Azzerare il tentativo di ${nomeStu}? Lo studente potrà riconsegnare il test.`)) return;
     setAzzerando(true);
     try {
-      await fetch(`/api/quiz/${tentativo.quizId}/tentativo/${tentativo.id}`, {
+      const response = await fetch(`/api/quiz/${tentativo.quizId}/tentativo/${tentativo.id}`, {
         method: "DELETE", credentials: "include",
       });
+      if (!response.ok) throw new Error("Impossibile azzerare il tentativo.");
       onAzzerato(tentativo.id);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Impossibile azzerare il tentativo.");
     } finally {
       setAzzerando(false);
     }
@@ -949,9 +957,13 @@ export default function QuizEditor({
     setLoadingTentativi(quizId);
     try {
       const res = await fetch(`/api/quiz/${quizId}/tentativo`, { credentials: "include" });
+      if (!res.ok) throw new Error("Impossibile caricare i risultati.");
       const data = await res.json();
-      setTentativi(prev => ({ ...prev, [quizId]: Array.isArray(data) ? data : [] }));
+      if (!Array.isArray(data)) throw new Error("Risposta non valida.");
+      setTentativi(prev => ({ ...prev, [quizId]: data }));
       setExpandedQuiz(quizId);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Impossibile caricare i risultati.");
     } finally {
       setLoadingTentativi(null);
     }
@@ -1125,9 +1137,10 @@ export default function QuizEditor({
 // ── Card singolo quiz ─────────────────────────────────────────────────────────
 function QuizCard({ q, lezioni, expandedQuiz, tentativi, loadingTentativi, editingQuiz, onEdit, onSaved, onDelete, onLoadTentativi, onPreview, onSetTentativi, setExpandedQuiz }) {
   const [showAssegna, setShowAssegna] = useState(false);
+  const [versioneStati, setVersioneStati] = useState(0);
   return (
     <div style={{ background: "#fff", border: "1.5px solid #dbe4f1", borderRadius: 12, overflow: "hidden" }}>
-      {showAssegna && <AssegnaQuizModal quizId={q.id} titolo={q.titolo} onClose={() => setShowAssegna(false)} />}
+      {showAssegna && <AssegnaQuizModal quizId={q.id} titolo={q.titolo} onClose={() => { setShowAssegna(false); setVersioneStati(v => v + 1); }} />}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "12px 16px", gap: 12, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 14, color: "#20489a", marginBottom: 3 }}>{q.titolo}</div>
@@ -1164,19 +1177,22 @@ function QuizCard({ q, lezioni, expandedQuiz, tentativi, loadingTentativi, editi
 
       {expandedQuiz === q.id && (
         <div style={{ borderTop: "1px solid #dbe4f1", padding: "12px 16px" }}>
+          <StatiStudenti quizId={q.id} versione={versioneStati} />
           {!tentativi[q.id]?.length ? (
             <p style={{ color: "#aaa", fontSize: 13, margin: 0 }}>Nessun tentativo ancora.</p>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {tentativi[q.id].map(t => (
                 <TentativoDetail key={t.id} tentativo={t} domande={q.domande as Domanda[]} quizTitolo={q.titolo}
-                  onCorrezione={(tid, corr) => {
+                  onCorrezione={(tid, corr, punteggio) => {
+                    setVersioneStati(v => v + 1);
                     onSetTentativi(prev => ({
                       ...prev,
-                      [q.id]: prev[q.id].map(x => x.id === tid ? { ...x, correzioneManuale: corr } : x),
+                      [q.id]: prev[q.id].map(x => x.id === tid ? { ...x, correzioneManuale: corr, punteggio } : x),
                     }));
                   }}
                   onAzzerato={(tid) => {
+                    setVersioneStati(v => v + 1);
                     onSetTentativi(prev => ({
                       ...prev,
                       [q.id]: prev[q.id].filter(x => x.id !== tid),

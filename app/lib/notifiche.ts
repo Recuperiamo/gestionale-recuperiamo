@@ -4,7 +4,15 @@ import type { PrismaClient } from "@prisma/client";
 const webPush = require("web-push");
 const db: PrismaClient = prisma;
 
-export async function inviaPushStudenti(clienteIds: number[]) {
+export type EventoPush = "quiz" | "lezione" | "materiale";
+
+const messaggiPush: Record<EventoPush, string> = {
+  quiz: "Ti è stato assegnato un nuovo test.",
+  lezione: "Ti è stata assegnata una nuova lezione.",
+  materiale: "È stato caricato nuovo materiale nella tua aula.",
+};
+
+export async function inviaPushStudenti(clienteIds: number[], evento: EventoPush) {
   if (!clienteIds.length) return 0;
   const subscriptions = await db.pushSubscription.findMany({
     where: { clienteId: { in: clienteIds } },
@@ -18,7 +26,7 @@ export async function inviaPushStudenti(clienteIds: number[]) {
     return subscriptions.length;
   }
   webPush.setVapidDetails(subject, publicKey, privateKey);
-  const payload = JSON.stringify({ title: "Recuperiamo", body: "Hai una nuova notifica.", url: "/notifiche" });
+  const payload = JSON.stringify({ title: "Recuperiamo", body: messaggiPush[evento], url: "/notifiche" });
   const risultati = await Promise.all(subscriptions.map(async subscription => {
     try {
       await webPush.sendNotification({

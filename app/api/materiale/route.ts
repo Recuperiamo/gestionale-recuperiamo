@@ -225,7 +225,7 @@ export async function POST(req) {
     let avviso;
     if (notify) {
       try {
-        const fallite = await inviaPushStudenti([parseInt(clienteId)]);
+        const fallite = await inviaPushStudenti([parseInt(clienteId)], "materiale");
         if (fallite) avviso = "File caricato, ma la notifica push non è stata inviata.";
       }
       catch (error) {

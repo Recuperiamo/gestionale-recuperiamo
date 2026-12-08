@@ -4,6 +4,10 @@ Lo staff assegna le lezioni dalla pagina Lezioni e i test dal pulsante **Assegna
 
 Lo studente trova le notifiche nella campanella e può attivare le push per ciascun dispositivo nella pagina Notifiche. Serve HTTPS e il consenso del browser. Su iPhone e iPad occorre aggiungere la piattaforma alla schermata Home, aprirla da lì e attivare le notifiche nell'app.
 
+Le push distinguono l'assegnazione di un test, l'assegnazione di una lezione e il caricamento di materiale, senza mostrare nomi o dettagli dei contenuti. La pagina Notifiche include una guida per controllare i permessi del browser e del dispositivo; il rilevamento è indicativo e le scelte possono essere corrette manualmente. Le push sono disponibili anche su PC e tablet con browser compatibile.
+
+Nella scheda Test dell'aula e nei risultati per lo staff, i test sono distinti in **Da iniziare**, **In corso**, **In attesa di correzione** e **Concluso**. Un test passa in corso alla prima risposta o al primo allegato; lo stato è visibile allo staff, ma la bozza delle risposte rimane solo nel browser usato dallo studente. Gli avvii precedenti all'introduzione di questa funzione non sono ricostruibili finché lo studente non riapre una bozza locale.
+
 Le notifiche in piattaforma sono salvate insieme alle assegnazioni o ai metadati dei file. Le push vengono inviate successivamente, senza coda né nuovi tentativi automatici: un errore viene registrato e segnalato allo staff, ma la notifica rimane consultabile nella piattaforma. Se il browser non è iscritto non viene inviata alcuna push.
 
 ## Configurazione e passaggio in produzione

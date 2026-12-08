@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import Spinner from "../Spinner";
+import QuizStato from "./QuizStato";
+import { statoQuiz } from "../../lib/statoQuiz";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
 interface FiguraDomanda { svg: string; alt: string; }
@@ -269,16 +271,18 @@ export function QuizListLezione({ lezioneId, isAdmin = false }: { lezioneId: num
       {quizzes.map(q => {
         const fatto = !!q.mioTentativo;
         const p = q.mioTentativo?.punteggio;
+        const stato = !isAdmin ? statoQuiz(q.mioTentativo, q.avvii?.length > 0, q.domande) : null;
         return (
           <div key={q.id} style={{ background: "#fff", border: "1.5px solid #dbe4f1", borderRadius: 12, padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 14, color: "#20489a" }}>{q.titolo}</div>
               <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>{q.domande.length} domande</div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-              {!isAdmin && fatto && <span style={{ background: scoreBg(p), color: scoreColor(p), borderRadius: 20, padding: "3px 12px", fontWeight: 800, fontSize: 12 }}>{p === null ? "In correzione" : `${p}%`}</span>}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, flexWrap: "wrap" }}>
+              {stato && <QuizStato stato={stato} />}
+              {!isAdmin && fatto && p !== null && <span style={{ background: scoreBg(p), color: scoreColor(p), borderRadius: 20, padding: "3px 12px", fontWeight: 800, fontSize: 12 }}>{stato === "in_correzione" ? "Provvisorio: " : ""}{p}%</span>}
               <button onClick={() => setAperto(q.id)} style={{ background: fatto ? "#e3eefe" : "#1cb0f6", color: fatto ? "#20489a" : "#fff", border: "none", borderRadius: 8, padding: "8px 18px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-                {isAdmin ? "Anteprima" : fatto ? p === null ? "Continua" : "Rivedi" : "Inizia"}
+                {isAdmin ? "Anteprima" : fatto ? p === null ? "Continua" : "Rivedi" : stato === "in_corso" ? "Riprendi" : "Inizia"}
               </button>
             </div>
           </div>
@@ -309,6 +313,19 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
   const [uploadingFoto, setUploadingFoto] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [draftMessage, setDraftMessage] = useState("");
+  const [avvioState, setAvvioState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
+  async function registraAvvio() {
+    setAvvioState("saving");
+    try {
+      const response = await fetch(`/api/quiz/${quizId}/avvio`, { method: "POST", credentials: "include" });
+      if (!response.ok) throw new Error("Impossibile registrare l'avvio del test.");
+      setAvvioState("saved");
+    } catch (error) {
+      console.error("[quiz] Impossibile registrare l'avvio:", error);
+      setAvvioState("error");
+    }
+  }
 
   useEffect(() => {
     if (sessionStatus === "loading") return;
@@ -403,6 +420,11 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
       setDraftMessage("Impossibile salvare la bozza nel browser. Non chiudere la pagina se vuoi conservare le risposte.");
     }
   }, [quiz, draftLoaded, localDraftKey, previewMode, inviato, editingSubmitted, tentativo, risposte, allegati]);
+
+  useEffect(() => {
+    if (!quiz || !draftLoaded || !localDraftKey || previewMode || inviato || editingSubmitted || avvioState !== "idle") return;
+    if (Object.values(risposte).some(Boolean) || allegati.length > 0) registraAvvio();
+  }, [quiz, draftLoaded, localDraftKey, previewMode, inviato, editingSubmitted, avvioState, risposte, allegati]);
 
   async function handleAddFoto(e) {
     const files = Array.from(e.target.files as FileList);
@@ -606,6 +628,9 @@ export default function QuizPlayer({ quizId, onClose, previewMode = false, fullS
       )}
 
       <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "clamp(12px,1.5vw,24px)" }}>
+        {avvioState === "error" && !inviato && <span role="alert" style={{ color: "#b91c1c", fontSize: F.xs }}>
+          Avvio non registrato. <button type="button" onClick={registraAvvio}>Riprova</button>
+        </span>}
         {!previewMode && localDraftKey && draftLoaded && (
           <span role="status" style={{ fontSize: F.xs, color: draftMessage.startsWith("Impossibile") ? "#b91c1c" : "#6b7280", marginRight: "auto" }}>
             {draftMessage || "Salvataggio automatico attivo solo in questo browser."}
