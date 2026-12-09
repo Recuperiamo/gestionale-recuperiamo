@@ -775,11 +775,20 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
         <h3 style={{ margin: 0, color: "#20489a", fontSize: 15, fontWeight: 800 }}>
           {initial ? "Modifica test" : "Nuovo test"}
         </h3>
-        <button
-          onClick={showJson ? applyJson : openJsonEditor}
-          style={{ background: showJson ? "#4f46e5" : "#f3f4f6", color: showJson ? "#fff" : "#374151", border: "1.5px solid " + (showJson ? "#4f46e5" : "#e5e7eb"), borderRadius: 7, padding: "5px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "monospace" }}>
-          {showJson ? "✓ Applica JSON" : "{ } JSON"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {!showJson && (
+            <button type="button" onClick={handleSave} disabled={saving || !canSave}
+              style={{ ...s.btn(), opacity: saving || !canSave ? 0.6 : 1 }}>
+              {saving ? "Salvataggio..." : initial ? "Salva modifiche" : "Crea test"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={showJson ? applyJson : openJsonEditor}
+            style={{ background: showJson ? "#4f46e5" : "#f3f4f6", color: showJson ? "#fff" : "#374151", border: "1.5px solid " + (showJson ? "#4f46e5" : "#e5e7eb"), borderRadius: 7, padding: "5px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "monospace" }}>
+            {showJson ? "✓ Applica JSON" : "{ } JSON"}
+          </button>
+        </div>
       </div>
 
       {/* ── Editor JSON grezzo ── */}
