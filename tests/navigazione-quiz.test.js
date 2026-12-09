@@ -126,3 +126,37 @@ test("un test già consegnato si chiude con Indietro senza conferma", async () =
   await waitFor(() => expect(screen.queryByRole("button", { name: /Torna indietro/ })).not.toBeInTheDocument());
   expect(window.confirm).not.toHaveBeenCalled();
 });
+
+test("l'esercitazione rivela la soluzione dopo il tentativo senza registrare avvii o tentativi", async () => {
+  const exerciseQuiz = {
+    ...quiz,
+    modalita: "esercitazione",
+    domande: [{
+      tipo: "testo_libero",
+      testo: "Calcola 2 + 2",
+      rispostaAttesa: "2 + 2 = 4",
+    }],
+  };
+  global.fetch = jest.fn(async url => {
+    if (url === "/api/quiz/1") return { ok: true, json: async () => exerciseQuiz };
+    throw new Error(`Richiesta inattesa: ${url}`);
+  });
+
+  render(React.createElement(TestPage));
+  fireEvent.click(screen.getByRole("button", { name: "Apri test" }));
+  const answer = await screen.findByPlaceholderText("Scrivi qui la tua risposta...");
+  const reveal = screen.getByRole("button", { name: "Rivela la risposta" });
+  expect(reveal).toBeDisabled();
+
+  fireEvent.change(answer, { target: { value: "Penso sia 4" } });
+  await waitFor(() => expect(reveal).toBeEnabled());
+  fireEvent.click(reveal);
+
+  await waitFor(() => expect(answer).toHaveValue("2 + 2 = 4"));
+  expect(answer).toHaveAttribute("readonly");
+  expect(screen.queryByRole("button", { name: "Invia test" })).not.toBeInTheDocument();
+  expect(JSON.parse(window.localStorage.getItem("quiz-draft:7:1")).risposte["0"]).toBe("Penso sia 4");
+  fireEvent.click(screen.getByRole("button", { name: "Nascondi la risposta" }));
+  expect(answer).toHaveValue("Penso sia 4");
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});

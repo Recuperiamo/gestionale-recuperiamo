@@ -3,14 +3,16 @@
 import { useState, useEffect, type MutableRefObject } from "react";
 import { useSession } from "next-auth/react";
 import Spinner from "../Spinner";
+import { renderInlineMathHtml } from "./inlineMath";
 import QuizStato from "./QuizStato";
 import { statoQuiz } from "../../lib/statoQuiz";
 import type { QuizNavigation } from "./useQuizNavigation";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
+type ModalitaQuiz = "test" | "esercitazione";
 interface FiguraDomanda { svg: string; alt: string; }
 interface Domanda { tipo: TipoDomanda; testo: string; figura?: FiguraDomanda; opzioni?: string[]; rispostaCorretta?: string; rispostaAttesa?: string; }
-interface Quiz { id: number; titolo: string; domande: Domanda[]; mioTentativo?: Tentativo | null; }
+interface Quiz { id: number; titolo: string; modalita: ModalitaQuiz; domande: Domanda[]; mioTentativo?: Tentativo | null; }
 interface Tentativo {
   id: number; quizId: number; risposte: Record<string, string>;
   punteggio: number | null; totaleAutomatico: number | null;
@@ -47,11 +49,15 @@ function readQuizDraft(key: string) {
     !draft || typeof draft !== "object" || Array.isArray(draft) ||
     !draft.risposte || typeof draft.risposte !== "object" || Array.isArray(draft.risposte) ||
     Object.values(draft.risposte).some(risposta => typeof risposta !== "string") ||
-    !Array.isArray(draft.allegati) || draft.allegati.some(allegato => typeof allegato !== "string")
+    !Array.isArray(draft.allegati) || draft.allegati.some(allegato => typeof allegato !== "string") ||
+    (draft.soluzioniRivelate !== undefined && (
+      !draft.soluzioniRivelate || typeof draft.soluzioniRivelate !== "object" || Array.isArray(draft.soluzioniRivelate) ||
+      Object.values(draft.soluzioniRivelate).some(rivelata => typeof rivelata !== "boolean")
+    ))
   ) {
     throw new Error("La bozza salvata nel browser non è valida.");
   }
-  return { risposte: draft.risposte, allegati: draft.allegati };
+  return { risposte: draft.risposte, allegati: draft.allegati, soluzioniRivelate: draft.soluzioniRivelate || {} };
 }
 
 // Fluid type scale — clamp(min, preferred, max)
@@ -178,7 +184,8 @@ function RisultatiView({ quiz, tentativo, previewMode }) {
               </div>
               <div style={{ padding: "clamp(12px,1.5vw,20px) clamp(14px,1.8vw,24px)" }}>
                 <QuizFigura figura={d.figura} />
-                <div style={{ fontSize: F.md, fontWeight: 600, color: "#20489a", marginBottom: "clamp(8px,1vw,14px)", lineHeight: 1.4 }}>{d.testo}</div>
+                <div style={{ fontSize: F.md, fontWeight: 600, color: "#20489a", marginBottom: "clamp(8px,1vw,14px)", lineHeight: 1.4 }}
+                  dangerouslySetInnerHTML={{ __html: renderInlineMathHtml(d.testo) }} />
                 <div style={{ fontSize: F.base, color: "#374151", marginBottom: esito === "errata" && !isManu ? "clamp(6px,0.7vw,10px)" : 0 }}>
                   <span style={{ color: "#6b7280" }}>La tua risposta: </span>
                   {risposta ? <span style={{ fontWeight: 600 }}>{risposta}</span> : <em style={{ color: "#aaa" }}>non risposto</em>}
@@ -211,7 +218,7 @@ function RisultatiView({ quiz, tentativo, previewMode }) {
               💬 Nota del docente — Domanda {notaPopup.numero}
             </div>
             <div style={{ fontSize: F.sm, color: "#6b7280", fontStyle: "italic", marginBottom: 16, lineHeight: 1.5, borderLeft: "3px solid #c4b5fd", paddingLeft: 12 }}>
-              {notaPopup.testo}
+              <span dangerouslySetInnerHTML={{ __html: renderInlineMathHtml(notaPopup.testo) }} />
             </div>
             <div style={{ fontSize: F.base, color: "#1e1b4b", lineHeight: 1.7, background: "#faf5ff", borderRadius: 12, padding: "clamp(14px,1.5vw,20px)", whiteSpace: "pre-wrap" }}>
               {notaPopup.nota}
@@ -244,7 +251,7 @@ export function QuizListLezione({ lezioneId, isAdmin = false, navigation }: { le
       if (!Array.isArray(data)) throw new Error("Elenco dei test non valido.");
 
       const withAttempts = await Promise.all(data.map(async quiz => {
-        if (isAdmin) return { ...quiz, mioTentativo: null };
+      if (isAdmin || quiz.modalita === "esercitazione") return { ...quiz, mioTentativo: null };
         const attemptResponse = await fetch(`/api/quiz/${quiz.id}/tentativo`, { credentials: "include" });
         const attempt = await attemptResponse.json();
         if (!attemptResponse.ok) throw new Error(attempt.error || "Impossibile caricare i tentativi.");
@@ -271,18 +278,21 @@ export function QuizListLezione({ lezioneId, isAdmin = false, navigation }: { le
       {quizzes.map(q => {
         const fatto = !!q.mioTentativo;
         const p = q.mioTentativo?.punteggio;
-        const stato = !isAdmin ? statoQuiz(q.mioTentativo, q.avvii?.length > 0, q.domande) : null;
+        const esercitazione = q.modalita === "esercitazione";
+        const stato = !isAdmin && !esercitazione ? statoQuiz(q.mioTentativo, q.avvii?.length > 0, q.domande) : null;
         return (
           <div key={q.id} style={{ background: "#fff", border: "1.5px solid #dbe4f1", borderRadius: 12, padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 14, color: "#20489a" }}>{q.titolo}</div>
-              <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>{q.domande.length} domande</div>
+              <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>
+                {q.domande.length} domande{esercitazione ? " · Esercitazione guidata, senza voto" : ""}
+              </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, flexWrap: "wrap" }}>
               {stato && <QuizStato stato={stato} />}
               {!isAdmin && fatto && p !== null && <span style={{ background: scoreBg(p), color: scoreColor(p), borderRadius: 20, padding: "3px 12px", fontWeight: 800, fontSize: 12 }}>{stato === "in_correzione" ? "Provvisorio: " : ""}{p}%</span>}
               <button onClick={() => navigation.open(q.id)} style={{ background: fatto ? "#e3eefe" : "#1cb0f6", color: fatto ? "#20489a" : "#fff", border: "none", borderRadius: 8, padding: "8px 18px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-                {isAdmin ? "Anteprima" : fatto ? p === null ? "Continua" : "Rivedi" : stato === "in_corso" ? "Riprendi" : "Inizia"}
+                {isAdmin ? "Anteprima" : esercitazione ? "Apri esercitazione" : fatto ? p === null ? "Continua" : "Rivedi" : stato === "in_corso" ? "Riprendi" : "Inizia"}
               </button>
             </div>
           </div>
@@ -305,6 +315,7 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
   const [quiz, setQuiz] = useState(null);
   const [loading, setLoading] = useState(true);
   const [risposte, setRisposte] = useState({});
+  const [soluzioniRivelate, setSoluzioniRivelate] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [inviato, setInviato] = useState(false);
   const [tentativo, setTentativo] = useState(null);
@@ -317,6 +328,11 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
 
   function confermaUscita() {
     if (loading || !quiz || inviato) return true;
+    if (quiz.modalita === "esercitazione") {
+      return confirm(localDraftKey
+        ? "Vuoi uscire dall'esercitazione? Le risposte restano salvate solo in questo browser."
+        : "Vuoi uscire dall'esercitazione? Le risposte non verranno salvate.");
+    }
     const message = localDraftKey
       ? "Vuoi uscire dal test? Le risposte della bozza restano salvate solo in questo browser."
       : "Vuoi abbandonare il test? Le risposte inserite non verranno salvate.";
@@ -359,6 +375,7 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
           setInviato(true);
           setEditingSubmitted(false);
           setRisposte(tentativoEsistente.risposte || {});
+          setSoluzioniRivelate({});
           setAllegati(Array.isArray(tentativoEsistente.allegati) ? tentativoEsistente.allegati : []);
 
           const modificabile = tentativoEsistente.punteggio === null && tentativoEsistente.correzioneManuale == null;
@@ -368,6 +385,7 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
               if (draft) {
                 setRisposte(draft.risposte);
                 setAllegati(draft.allegati);
+                setSoluzioniRivelate(draft.soluzioniRivelate);
                 setInviato(false);
                 setEditingSubmitted(true);
                 setDraftMessage("Bozza locale ripristinata.");
@@ -387,22 +405,27 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
           setInviato(false);
           setEditingSubmitted(false);
           setAllegati([]);
+          setSoluzioniRivelate({});
           if (localDraftKey) {
             try {
               const draft = readQuizDraft(localDraftKey);
               if (draft) {
                 setRisposte(draft.risposte);
                 setAllegati(draft.allegati);
+                setSoluzioniRivelate(draft.soluzioniRivelate);
                 setDraftMessage("Bozza locale ripristinata.");
               } else {
                 setRisposte({});
+                setSoluzioniRivelate({});
               }
             } catch (error) {
               setRisposte({});
+              setSoluzioniRivelate({});
               setDraftMessage(error instanceof Error ? error.message : "Impossibile leggere la bozza salvata nel browser.");
             }
           } else {
             setRisposte({});
+            setSoluzioniRivelate({});
           }
         }
         setDraftLoaded(true);
@@ -421,10 +444,10 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
     const puoSalvare = !inviato || (editingSubmitted && tentativo?.punteggio === null);
     if (!puoSalvare) return;
 
-    const hasAnswers = Object.values(risposte).some(Boolean) || allegati.length > 0;
+    const hasAnswers = Object.values(risposte).some(Boolean) || allegati.length > 0 || Object.values(soluzioniRivelate).some(Boolean);
     try {
       if (hasAnswers) {
-        window.localStorage.setItem(localDraftKey, JSON.stringify({ risposte, allegati }));
+        window.localStorage.setItem(localDraftKey, JSON.stringify({ risposte, allegati, soluzioniRivelate }));
         setDraftMessage("Bozza salvata solo in questo browser.");
       } else {
         window.localStorage.removeItem(localDraftKey);
@@ -433,10 +456,10 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
     } catch {
       setDraftMessage("Impossibile salvare la bozza nel browser. Non chiudere la pagina se vuoi conservare le risposte.");
     }
-  }, [quiz, draftLoaded, localDraftKey, previewMode, inviato, editingSubmitted, tentativo, risposte, allegati]);
+  }, [quiz, draftLoaded, localDraftKey, previewMode, inviato, editingSubmitted, tentativo, risposte, allegati, soluzioniRivelate]);
 
   useEffect(() => {
-    if (!quiz || !draftLoaded || !localDraftKey || previewMode || inviato || editingSubmitted || avvioState !== "idle") return;
+    if (!quiz || quiz.modalita === "esercitazione" || !draftLoaded || !localDraftKey || previewMode || inviato || editingSubmitted || avvioState !== "idle") return;
     if (Object.values(risposte).some(Boolean) || allegati.length > 0) registraAvvio();
   }, [quiz, draftLoaded, localDraftKey, previewMode, inviato, editingSubmitted, avvioState, risposte, allegati]);
 
@@ -463,6 +486,7 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
 
   async function handleSubmit() {
     if (!quiz) return;
+    if (quiz.modalita === "esercitazione") return;
     const nonRisposto = quiz.domande.some((_, i) => !risposte[String(i)]);
     if (nonRisposto && !confirm("Hai lasciato alcune risposte vuote. Inviare comunque?")) return;
     if (previewMode) { setTentativo(buildPreviewTentativo(quiz.domande, risposte)); setInviato(true); return; }
@@ -517,7 +541,8 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
   const domande = quiz.domande;
   const risposteCount = Object.values(risposte).filter(Boolean).length;
 
-  const inCorrezione = !previewMode && tentativo?.punteggio === null && tentativo?.correzioneManuale == null;
+  const esercitazione = quiz.modalita === "esercitazione";
+  const inCorrezione = !esercitazione && !previewMode && tentativo?.punteggio === null && tentativo?.correzioneManuale == null;
   const body = inviato && tentativo ? (
     <>
       {inCorrezione ? (
@@ -540,11 +565,33 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
     </>
   ) : (
     <>
+      {esercitazione && (
+        <div style={{ background: "#eff6ff", border: "1.5px solid #bfdbfe", borderRadius: 12, padding: "14px 18px", color: "#1e40af", fontSize: F.sm, marginBottom: "clamp(18px,2vw,28px)" }}>
+          Prova a rispondere a ogni domanda, poi seleziona <strong>Rivela la risposta</strong>. Le risposte restano in questo browser e non vengono inviate né valutate.
+        </div>
+      )}
       <div style={{ display: "flex", flexDirection: "column", gap: "clamp(14px,1.5vw,22px)", marginBottom: "clamp(28px,3vw,44px)" }}>
         {domande.map((d, i) => {
           const risposta = risposte[String(i)] || "";
-          const set = (v) => setRisposte(prev => ({ ...prev, [String(i)]: v }));
+          const set = (v) => {
+            setRisposte(prev => ({ ...prev, [String(i)]: v }));
+            if (esercitazione) setSoluzioniRivelate(prev => ({ ...prev, [String(i)]: false }));
+          };
           const answered = !!risposta;
+          const rispostaCorretta = d.tipo === "vero_falso" && d.rispostaCorretta
+            ? d.rispostaCorretta.charAt(0).toUpperCase() + d.rispostaCorretta.slice(1)
+            : d.rispostaCorretta;
+          const soluzione = [
+            rispostaCorretta ? `Risposta corretta: ${rispostaCorretta}` : "",
+            d.rispostaAttesa || "",
+          ].filter(Boolean).join("\n\n");
+          const soluzioneCampo = d.tipo === "testo_libero"
+            ? d.rispostaAttesa || ""
+            : d.tipo === "completamento"
+              ? d.rispostaCorretta || d.rispostaAttesa || ""
+              : "";
+          const soluzioneRivelata = esercitazione && !!soluzioniRivelate[String(i)];
+          const rispostaVisualizzata = soluzioneRivelata && soluzioneCampo ? soluzioneCampo : risposta;
           return (
             <div key={i} style={{ background: "#fff", border: `2px solid ${answered ? "#bfdbfe" : "#e5e7eb"}`, borderRadius: 16, overflow: "hidden", transition: "border-color 0.2s" }}>
               {/* Header card domanda */}
@@ -559,7 +606,8 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
               {/* Body */}
               <div style={{ padding: "clamp(18px,2vw,30px) clamp(18px,2.2vw,32px)" }}>
                 <QuizFigura figura={d.figura} />
-                <div style={{ fontSize: F.md, fontWeight: 700, color: "#1e1b4b", marginBottom: "clamp(16px,2vw,28px)", lineHeight: 1.5 }}>{d.testo}</div>
+                <div style={{ fontSize: F.md, fontWeight: 700, color: "#1e1b4b", marginBottom: "clamp(16px,2vw,28px)", lineHeight: 1.5 }}
+                  dangerouslySetInnerHTML={{ __html: renderInlineMathHtml(d.testo) }} />
 
                 {d.tipo === "mcq" && (
                   <div style={{ display: "flex", flexDirection: "column", gap: "clamp(8px,0.9vw,14px)" }}>
@@ -591,16 +639,45 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
                 )}
 
                 {d.tipo === "completamento" && (
-                  <input value={risposta} onChange={e => set(e.target.value)}
-                    style={{ display: "block", width: "100%", border: `2px solid ${risposta ? "#1cb0f6" : "#e5e7eb"}`, borderRadius: 12, padding: "clamp(12px,1.3vw,18px) clamp(14px,1.5vw,22px)", fontSize: F.base, fontFamily: "inherit", boxSizing: "border-box", outline: "none", transition: "border-color 0.2s" }}
+                  <input value={rispostaVisualizzata} onChange={e => set(e.target.value)} readOnly={soluzioneRivelata}
+                    style={{ display: "block", width: "100%", border: `2px solid ${soluzioneRivelata ? "#86efac" : risposta ? "#1cb0f6" : "#e5e7eb"}`, borderRadius: 12, padding: "clamp(12px,1.3vw,18px) clamp(14px,1.5vw,22px)", fontSize: F.base, fontFamily: "inherit", boxSizing: "border-box", outline: "none", transition: "border-color 0.2s", background: soluzioneRivelata ? "#f0fdf4" : "#fff" }}
                     placeholder="Scrivi la tua risposta..." />
                 )}
 
                 {d.tipo === "testo_libero" && (
                   <div>
-                    <textarea value={risposta} onChange={e => set(e.target.value)} rows={5}
-                      style={{ display: "block", width: "100%", border: `2px solid ${risposta ? "#7c3aed" : "#e5e7eb"}`, borderRadius: 12, padding: "clamp(12px,1.3vw,18px) clamp(14px,1.5vw,22px)", fontSize: F.base, fontFamily: "inherit", boxSizing: "border-box", resize: "vertical", outline: "none", transition: "border-color 0.2s" }}
+                    <textarea value={rispostaVisualizzata} onChange={e => set(e.target.value)} readOnly={soluzioneRivelata} rows={5}
+                      style={{ display: "block", width: "100%", border: `2px solid ${soluzioneRivelata ? "#86efac" : risposta ? "#7c3aed" : "#e5e7eb"}`, borderRadius: 12, padding: "clamp(12px,1.3vw,18px) clamp(14px,1.5vw,22px)", fontSize: F.base, fontFamily: "inherit", boxSizing: "border-box", resize: "vertical", outline: "none", transition: "border-color 0.2s", background: soluzioneRivelata ? "#f0fdf4" : "#fff" }}
                       placeholder="Scrivi qui la tua risposta..." />
+                  </div>
+                )}
+
+                {esercitazione && (
+                  <div style={{ marginTop: "clamp(16px,1.8vw,24px)" }}>
+                    <button
+                      type="button"
+                      onClick={() => setSoluzioniRivelate(prev => ({ ...prev, [String(i)]: !prev[String(i)] }))}
+                      disabled={!risposta.trim() || !soluzione}
+                      aria-expanded={!!soluzioniRivelate[String(i)]}
+                      style={{
+                        background: risposta.trim() && soluzione ? "#e0e7ff" : "#f3f4f6",
+                        color: risposta.trim() && soluzione ? "#3730a3" : "#9ca3af",
+                        border: "1px solid #c7d2fe", borderRadius: 8, padding: "9px 14px",
+                        fontWeight: 700, fontSize: F.sm, cursor: risposta.trim() && soluzione ? "pointer" : "not-allowed",
+                      }}>
+                      {soluzioniRivelate[String(i)] ? "Nascondi la risposta" : "Rivela la risposta"}
+                    </button>
+                    {!risposta.trim() && (
+                      <span style={{ marginLeft: 10, fontSize: F.xs, color: "#6b7280" }}>Inserisci prima il tuo tentativo.</span>
+                    )}
+                    {soluzioniRivelate[String(i)] && soluzione && !soluzioneCampo && (
+                      <div style={{ marginTop: 12, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: "14px 16px", color: "#14532d", fontSize: F.base, lineHeight: 1.65, whiteSpace: "pre-wrap" }}
+                        dangerouslySetInnerHTML={{ __html: renderInlineMathHtml(soluzione) }} />
+                    )}
+                    {soluzioniRivelate[String(i)] && soluzione && d.tipo === "completamento" && !!d.rispostaCorretta && (
+                      <div style={{ marginTop: 12, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: "14px 16px", color: "#14532d", fontSize: F.base, lineHeight: 1.65, whiteSpace: "pre-wrap" }}
+                        dangerouslySetInnerHTML={{ __html: renderInlineMathHtml(soluzione) }} />
+                    )}
                   </div>
                 )}
               </div>
@@ -610,7 +687,7 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
       </div>
 
       {/* Sezione foto allegate */}
-      {!previewMode && (
+      {!previewMode && !esercitazione && (
         <div style={{ marginBottom: "clamp(20px,2.5vw,36px)", padding: "clamp(16px,2vw,28px)", background: "#f8faff", border: "2px dashed #c7d2fe", borderRadius: 16 }}>
           <div style={{ fontWeight: 700, fontSize: F.sm, color: "#4f46e5", marginBottom: 12 }}>
             📎 Allega foto del foglio{" "}
@@ -641,22 +718,33 @@ export default function QuizPlayer({ quizId, onClose, confirmBack, previewMode =
         </div>
       )}
 
-      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "clamp(12px,1.5vw,24px)" }}>
-        {avvioState === "error" && !inviato && <span role="alert" style={{ color: "#b91c1c", fontSize: F.xs }}>
-          Avvio non registrato. <button type="button" onClick={registraAvvio}>Riprova</button>
-        </span>}
-        {!previewMode && localDraftKey && draftLoaded && (
-          <span role="status" style={{ fontSize: F.xs, color: draftMessage.startsWith("Impossibile") ? "#b91c1c" : "#6b7280", marginRight: "auto" }}>
-            {draftMessage || "Salvataggio automatico attivo solo in questo browser."}
+      {esercitazione ? (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "14px 16px", background: "#f8fafc", borderRadius: 10, color: "#475569", fontSize: F.sm }}>
+          <span>{risposteCount} di {domande.length} domande tentate · Nessun invio o voto</span>
+          {!previewMode && localDraftKey && draftLoaded && (
+            <span role="status" style={{ color: draftMessage.startsWith("Impossibile") ? "#b91c1c" : "#64748b" }}>
+              {draftMessage || "Salvataggio automatico solo in questo browser."}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "clamp(12px,1.5vw,24px)" }}>
+          {avvioState === "error" && !inviato && <span role="alert" style={{ color: "#b91c1c", fontSize: F.xs }}>
+            Avvio non registrato. <button type="button" onClick={registraAvvio}>Riprova</button>
+          </span>}
+          {!previewMode && localDraftKey && draftLoaded && (
+            <span role="status" style={{ fontSize: F.xs, color: draftMessage.startsWith("Impossibile") ? "#b91c1c" : "#6b7280", marginRight: "auto" }}>
+              {draftMessage || "Salvataggio automatico attivo solo in questo browser."}
+            </span>
+          )}
+          <span style={{ fontSize: F.sm, color: risposteCount === domande.length ? "#12753a" : "#6b7280", fontWeight: 600 }}>
+            {risposteCount === domande.length ? "✓ Tutto risposto" : `${domande.length - risposteCount} senza risposta`}
           </span>
-        )}
-        <span style={{ fontSize: F.sm, color: risposteCount === domande.length ? "#12753a" : "#6b7280", fontWeight: 600 }}>
-          {risposteCount === domande.length ? "✓ Tutto risposto" : `${domande.length - risposteCount} senza risposta`}
-        </span>
-        <button onClick={handleSubmit} disabled={submitting} style={{ background: submitting ? "#d1d5db" : "#1cb0f6", color: "#fff", border: "none", borderRadius: 12, padding: "clamp(12px,1.4vw,20px) clamp(28px,3.5vw,52px)", fontWeight: 800, fontSize: F.md, cursor: submitting ? "not-allowed" : "pointer", transition: "background 0.2s" }}>
-          {submitting ? "Invio..." : previewMode ? "Vedi risultati" : "Invia test"}
-        </button>
-      </div>
+          <button onClick={handleSubmit} disabled={submitting} style={{ background: submitting ? "#d1d5db" : "#1cb0f6", color: "#fff", border: "none", borderRadius: 12, padding: "clamp(12px,1.4vw,20px) clamp(28px,3.5vw,52px)", fontWeight: 800, fontSize: F.md, cursor: submitting ? "not-allowed" : "pointer", transition: "background 0.2s" }}>
+            {submitting ? "Invio..." : previewMode ? "Vedi risultati" : "Invia test"}
+          </button>
+        </div>
+      )}
     </>
   );
 

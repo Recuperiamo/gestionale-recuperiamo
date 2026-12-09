@@ -5,6 +5,7 @@ import { authOptions } from '../../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { studentePuoAccedereQuiz } from '../../../../lib/quizAccess'
 import { isDomandaManuale } from '../../../../lib/statoQuiz'
+import { modalitaQuizDaDomande } from '../../../../lib/quizMode'
 import { creaNotificheStaffQuiz, inviaPushStaffSenzaInterrompere } from '../../../../lib/notifiche'
 
 const prisma = new PrismaClient()
@@ -85,6 +86,10 @@ export async function POST(req, { params }) {
   if (access.error) return NextResponse.json({ error: access.error }, { status: access.status })
   const { quiz } = access
 
+  if (modalitaQuizDaDomande(quiz.domande) === 'esercitazione') {
+    return NextResponse.json({ error: 'Le esercitazioni non registrano tentativi.' }, { status: 400 })
+  }
+
   // Impedisce doppio tentativo (unico per quiz+cliente)
   const esistente = await prisma.tentativoQuiz.findUnique({
     where: { quizId_clienteId: { quizId, clienteId } },
@@ -128,6 +133,9 @@ export async function PATCH(req, { params }) {
 
   const access = await getQuizForAssignedStudent(quizId, clienteId)
   if (access.error) return NextResponse.json({ error: access.error }, { status: access.status })
+  if (modalitaQuizDaDomande(access.quiz.domande) === 'esercitazione') {
+    return NextResponse.json({ error: 'Le esercitazioni non registrano tentativi.' }, { status: 400 })
+  }
 
   const body = await req.json()
   const risposte = body.risposte || {}

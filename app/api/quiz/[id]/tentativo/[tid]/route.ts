@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '../../../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { isDomandaManuale } from '../../../../../lib/statoQuiz'
+import { modalitaQuizDaDomande } from '../../../../../lib/quizMode'
 
 const prisma = new PrismaClient()
 
@@ -27,6 +28,9 @@ export async function PATCH(req, { params }) {
 
   const tentativo = await prisma.tentativoQuiz.findUnique({ where: { id: tid }, include: { quiz: true } })
   if (!tentativo) return NextResponse.json({ error: 'Non trovato' }, { status: 404 })
+  if (modalitaQuizDaDomande(tentativo.quiz.domande) === 'esercitazione') {
+    return NextResponse.json({ error: 'Le esercitazioni non prevedono correzione docente.' }, { status: 400 })
+  }
 
   const domande = tentativo.quiz.domande as any[]
   const risposte = tentativo.risposte as Record<string, any>

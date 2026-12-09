@@ -7,6 +7,7 @@ import { authOptions } from '../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { assegnazioneQuizManualeAttiva } from '../../../lib/quizAccess'
 import { statoQuiz } from '../../../lib/statoQuiz'
+import { modalitaQuizDaDomande } from '../../../lib/quizMode'
 
 const prisma = new PrismaClient()
 
@@ -42,10 +43,15 @@ export async function GET(req) {
     })
     return NextResponse.json(assegnazioniQuiz.length ? [{
       lezione: { id: 0, titolo: 'Test assegnati', materia: 'Test' },
-      quizzes: assegnazioniQuiz.map(({ quiz: q }) => ({
-        id: q.id, titolo: q.titolo, numeroDomande: (q.domande as any[]).length, tentativo: q.tentativi[0] || null,
-        stato: statoQuiz(q.tentativi[0] || null, q.avvii.length > 0, q.domande),
-      })),
+      quizzes: assegnazioniQuiz.map(({ quiz: q }) => {
+        const modalita = modalitaQuizDaDomande(q.domande)
+        return {
+          id: q.id, titolo: q.titolo, modalita,
+          numeroDomande: (q.domande as any[]).length,
+          tentativo: modalita === 'esercitazione' ? null : q.tentativi[0] || null,
+          stato: modalita === 'esercitazione' ? 'da_iniziare' : statoQuiz(q.tentativi[0] || null, q.avvii.length > 0, q.domande),
+        }
+      }),
     }] : [])
   }
 
@@ -77,13 +83,17 @@ export async function GET(req) {
     .map(a => ({
       lezione: { id: a.lezione.id, titolo: a.lezione.titolo, materia: a.lezione.materia },
       quizzes: a.lezione.quizzes
-        .map(({ quiz: q }) => ({
-          id: q.id,
-          titolo: q.titolo,
-          numeroDomande: (q.domande as any[]).length,
-          tentativo: q.tentativi[0] || null,
-          stato: statoQuiz(q.tentativi[0] || null, q.avvii.length > 0, q.domande),
-        }))
+        .map(({ quiz: q }) => {
+          const modalita = modalitaQuizDaDomande(q.domande)
+          return {
+            id: q.id,
+            titolo: q.titolo,
+            modalita,
+            numeroDomande: (q.domande as any[]).length,
+            tentativo: modalita === 'esercitazione' ? null : q.tentativi[0] || null,
+            stato: modalita === 'esercitazione' ? 'da_iniziare' : statoQuiz(q.tentativi[0] || null, q.avvii.length > 0, q.domande),
+          }
+        })
         .sort((a, b) => a.id - b.id),
     }))
     .filter(g => g.quizzes.length > 0)

@@ -10,6 +10,7 @@ import type { QuizNavigation } from "./useQuizNavigation";
 interface QuizItem {
   id: number;
   titolo: string;
+  modalita: "test" | "esercitazione";
   numeroDomande: number;
   stato: StatoQuiz;
   tentativo: {
@@ -68,7 +69,7 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6", navig
 
   const totalQuiz = gruppi.reduce((s, g) => s + g.quizzes.length, 0);
   const conteggi = gruppi.flatMap(g => g.quizzes).reduce((acc, q) => {
-    acc[q.stato] = (acc[q.stato] || 0) + 1;
+    if (q.modalita !== "esercitazione") acc[q.stato] = (acc[q.stato] || 0) + 1;
     return acc;
   }, {});
 
@@ -123,11 +124,14 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6", navig
                           </span>
                         )}
                       </div>
+                      {q.modalita === "esercitazione" && (
+                        <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>Esercitazione guidata, senza voto né correzione docente.</div>
+                      )}
                       {q.stato === "in_corso" && <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>Le risposte non consegnate restano nel browser in cui sono state inserite.</div>}
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0, flexWrap: "wrap" }}>
-                      <QuizStato stato={q.stato} />
+                      {q.modalita !== "esercitazione" && <QuizStato stato={q.stato} />}
                       {fatto && punteggio !== null && (
                         <span style={{
                           background: punteggio >= 60 ? "#c7f7d7" : "#ffebee",
@@ -149,7 +153,7 @@ export default function QuizPanelAula({ clienteId, coloreTema = "#1cb0f6", navig
                           cursor: "pointer",
                         }}
                       >
-                        {fatto ? "Rivedi" : q.stato === "in_corso" ? "Riprendi" : "Inizia"}
+                        {q.modalita === "esercitazione" ? "Apri esercitazione" : fatto ? "Rivedi" : q.stato === "in_corso" ? "Riprendi" : "Inizia"}
                       </button>
                     </div>
                   </div>

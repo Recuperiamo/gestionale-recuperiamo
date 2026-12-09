@@ -84,6 +84,16 @@ Esempi validi:
 
 > `peso` e `griglia` sono campi **esclusivi di `testo_libero`** e facoltativi — non includerli per altri tipi.
 
+### Modalità esercitazione
+- Imposta il campo radice `"modalita": "esercitazione"` per mostrare, domanda per domanda, il pulsante **Rivela la risposta** dopo che lo studente ha inserito un tentativo.
+- Ogni domanda deve avere `rispostaAttesa`: è la spiegazione teorica o lo svolgimento completo mostrato allo studente.
+- La modalità viene salvata insieme al JSON delle domande già usato dal quiz, senza richiedere una colonna dedicata. Le risposte restano come bozza nel browser e non producono un tentativo, un voto o una correzione docente. Senza il campo `modalita`, il quiz mantiene la modalità test.
+
+### Notazione matematica nel testo della domanda
+- Per vettori, radici e indici usa `\vec{F}`, `\sqrt{x+1}`, `F_{tot}` e `x^{2}`. I comandi possono essere annidati, ad esempio `\sqrt{a+\sqrt{b}}`.
+- Nel JSON raddoppia i backslash: `"testo": "Calcola \\vec{F}_{tot} e \\sqrt{x+1}."`.
+- Il contenuto viene reso come HTML senza interpretare tag HTML inseriti nel testo.
+
 ### Campo `figura` *(facoltativo, per tutti i tipi)*
 - Deve essere un oggetto con `svg` (codice SVG inline) e `alt` (descrizione testuale non vuota).
 - La figura viene mostrata sopra il testo della domanda; il contenuto SVG viene caricato come immagine, non inserito direttamente nel DOM.

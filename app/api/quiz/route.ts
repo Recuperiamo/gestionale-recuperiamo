@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { assegnazioneQuizManualeAttiva } from '../../lib/quizAccess'
+import { domandeConModalita, domandeSenzaModalita, modalitaQuizDaDomande } from '../../lib/quizMode'
 
 const prisma = new PrismaClient()
 
@@ -34,7 +35,11 @@ export async function GET(req) {
         _count: { select: { tentativi: true } },
       },
     })
-    return NextResponse.json(tutti)
+    return NextResponse.json(tutti.map(quiz => ({
+      ...quiz,
+      modalita: modalitaQuizDaDomande(quiz.domande),
+      domande: domandeSenzaModalita(quiz.domande),
+    })))
   }
 
   if (!isAdmin) {
@@ -57,7 +62,11 @@ export async function GET(req) {
       avvii: isAdmin ? false : { where: { clienteId: Number(session.user?.clienteId) }, select: { quizId: true } },
     },
   })
-  return NextResponse.json(quizzes)
+  return NextResponse.json(quizzes.map(quiz => ({
+    ...quiz,
+    modalita: modalitaQuizDaDomande(quiz.domande),
+    domande: domandeSenzaModalita(quiz.domande),
+  })))
 }
 
 // POST /api/quiz  — crea quiz (admin only)
@@ -70,6 +79,10 @@ export async function POST(req) {
 
   const body = await req.json()
   const { lezioneIds, titolo, domande } = body
+  const modalita = body.modalita ?? 'test'
+  if (!['test', 'esercitazione'].includes(modalita)) {
+    return NextResponse.json({ error: 'Modalità quiz non valida' }, { status: 400 })
+  }
   if (!Array.isArray(lezioneIds) || lezioneIds.length === 0) {
     return NextResponse.json({ error: 'Seleziona almeno una lezione' }, { status: 400 })
   }
@@ -80,7 +93,7 @@ export async function POST(req) {
   const quiz = await prisma.quiz.create({
     data: {
       titolo: titolo.trim(),
-      domande,
+      domande: domandeConModalita(domande, modalita),
       lezioni: {
         create: lezioneIds.map(id => ({ lezioneId: Number(id) })),
       },
@@ -89,5 +102,9 @@ export async function POST(req) {
       lezioni: { select: { lezione: { select: { id: true, titolo: true, materia: true } } } },
     },
   })
-  return NextResponse.json(quiz, { status: 201 })
+  return NextResponse.json({
+    ...quiz,
+    modalita,
+    domande: domandeSenzaModalita(quiz.domande),
+  }, { status: 201 })
 }

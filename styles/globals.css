@@ -9,3 +9,42 @@
   0%, 100% { opacity: 1; transform: scale(1); }
   50%       { opacity: 0.6; transform: scale(0.85); }
 }
+
+.quiz-math-vector {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.quiz-math-vector::before {
+  content: "→";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -0.36em;
+  font-size: 0.78em;
+  line-height: 1;
+  text-align: center;
+  pointer-events: none;
+}
+
+.quiz-math-root {
+  display: inline-flex;
+  align-items: flex-start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.quiz-math-root-symbol {
+  align-self: flex-end;
+  padding-right: 0.03em;
+  font-size: 1.28em;
+  line-height: 1;
+}
+
+.quiz-math-root-content {
+  margin-top: 0.08em;
+  padding: 0 0.04em;
+  border-top: 1.5px solid currentColor;
+  line-height: 1.2;
+}

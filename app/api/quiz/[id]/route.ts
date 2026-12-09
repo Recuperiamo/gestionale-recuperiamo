@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '../../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { studentePuoAccedereQuiz } from '../../../lib/quizAccess'
+import { domandeConModalita, domandeSenzaModalita, modalitaQuizDaDomande } from '../../../lib/quizMode'
 
 const prisma = new PrismaClient()
 
@@ -28,6 +29,9 @@ export async function GET(req, { params }) {
   })
   if (!quiz) return NextResponse.json({ error: 'Non trovato' }, { status: 404 })
 
+  const modalita = modalitaQuizDaDomande(quiz.domande)
+  const domande = domandeSenzaModalita(quiz.domande)
+
   if (!isAdmin) {
     const clienteId = Number(session.user?.clienteId)
     const assegnato = await studentePuoAccedereQuiz(id, clienteId)
@@ -35,10 +39,15 @@ export async function GET(req, { params }) {
     const mioTentativo = await prisma.tentativoQuiz.findUnique({
       where: { quizId_clienteId: { quizId: id, clienteId } },
     })
-    return NextResponse.json({ ...quiz, mioTentativo: mioTentativo || null })
+    return NextResponse.json({
+      ...quiz,
+      modalita,
+      domande,
+      mioTentativo: modalita === 'esercitazione' ? null : mioTentativo || null,
+    })
   }
 
-  return NextResponse.json(quiz)
+  return NextResponse.json({ ...quiz, modalita, domande })
 }
 
 // PATCH /api/quiz/[id]
@@ -53,7 +62,18 @@ export async function PATCH(req, { params }) {
   const body = await req.json()
   const data: any = {}
   if (body.titolo !== undefined) data.titolo = body.titolo.trim()
-  if (body.domande !== undefined) data.domande = body.domande
+  if (body.domande !== undefined || body.modalita !== undefined) {
+    const quizEsistente = body.domande === undefined
+      ? await prisma.quiz.findUnique({ where: { id }, select: { domande: true } })
+      : null
+    const domande = body.domande ?? quizEsistente?.domande
+    const modalita = body.modalita ?? (domande ? modalitaQuizDaDomande(domande) : 'test')
+    if (!Array.isArray(domande)) return NextResponse.json({ error: 'Quiz non trovato' }, { status: 404 })
+    if (!['test', 'esercitazione'].includes(modalita)) {
+      return NextResponse.json({ error: 'Modalità quiz non valida' }, { status: 400 })
+    }
+    data.domande = domandeConModalita(domande, modalita)
+  }
 
   // Aggiorna lezioni collegate se fornite
   if (Array.isArray(body.lezioneIds)) {
@@ -70,7 +90,12 @@ export async function PATCH(req, { params }) {
       lezioni: { select: { lezione: { select: { id: true, titolo: true, materia: true } } } },
     },
   })
-  return NextResponse.json(updated)
+  const modalita = modalitaQuizDaDomande(updated.domande)
+  return NextResponse.json({
+    ...updated,
+    modalita,
+    domande: domandeSenzaModalita(updated.domande),
+  })
 }
 
 // DELETE /api/quiz/[id]

@@ -5,9 +5,11 @@ import QuizPlayer from "./QuizPlayer";
 import AssegnaQuizModal from "./AssegnaQuizModal";
 import StatiStudenti from "./StatiStudenti";
 import Spinner from "../Spinner";
+import { renderInlineMathHtml } from "./inlineMath";
 import { useQuizNavigation } from "./useQuizNavigation";
 
 type TipoDomanda = "mcq" | "vero_falso" | "testo_libero" | "completamento";
+type ModalitaQuiz = "test" | "esercitazione";
 
 interface FiguraDomanda {
   svg: string;
@@ -34,6 +36,7 @@ interface LezioneRef {
 interface QuizItem {
   id: number;
   titolo: string;
+  modalita: ModalitaQuiz;
   domande: Domanda[];
   createdAt: string;
   lezioni: { lezione: LezioneRef }[];
@@ -99,8 +102,9 @@ function domandaVuota(): Domanda {
 }
 
 // ── Editor singola domanda ────────────────────────────────────────────────────
-function DomandaEditor({ d, idx, onChange, onRemove }: {
+function DomandaEditor({ d, idx, modalita, onChange, onRemove }: {
   d: Domanda; idx: number;
+  modalita: ModalitaQuiz;
   onChange: (updated: Domanda) => void;
   onRemove: () => void;
 }) {
@@ -167,7 +171,9 @@ function DomandaEditor({ d, idx, onChange, onRemove }: {
       {d.tipo === "mcq" && (
         <label style={{ ...s.label, marginBottom: 10 }}>
           Spiegazione risposta corretta
-          <span style={{ fontWeight: 400, color: "#6b7280", fontSize: 11, marginLeft: 4 }}>(opzionale — pre-compila la nota di correzione per le risposte errate)</span>
+          <span style={{ fontWeight: 400, color: "#6b7280", fontSize: 11, marginLeft: 4 }}>
+            {modalita === "esercitazione" ? "(obbligatoria; mostrata dopo il tentativo dello studente)" : "(opzionale — pre-compila la nota di correzione per le risposte errate)"}
+          </span>
           <textarea value={d.rispostaAttesa || ""} onChange={e => set({ rispostaAttesa: e.target.value })}
             rows={2} style={{ ...s.input, resize: "vertical" as const }} placeholder="Spiega perché questa è la risposta corretta e le altre no..." />
         </label>
@@ -191,7 +197,9 @@ function DomandaEditor({ d, idx, onChange, onRemove }: {
       {d.tipo === "vero_falso" && (
         <label style={{ ...s.label, marginBottom: 10 }}>
           Spiegazione
-          <span style={{ fontWeight: 400, color: "#6b7280", fontSize: 11, marginLeft: 4 }}>(opzionale — pre-compila la nota di correzione per le risposte errate)</span>
+          <span style={{ fontWeight: 400, color: "#6b7280", fontSize: 11, marginLeft: 4 }}>
+            {modalita === "esercitazione" ? "(obbligatoria; mostrata dopo il tentativo dello studente)" : "(opzionale — pre-compila la nota di correzione per le risposte errate)"}
+          </span>
           <textarea value={d.rispostaAttesa || ""} onChange={e => set({ rispostaAttesa: e.target.value })}
             rows={2} style={{ ...s.input, resize: "vertical" as const }} placeholder="Spiega perché l'affermazione è vera/falsa..." />
         </label>
@@ -201,7 +209,7 @@ function DomandaEditor({ d, idx, onChange, onRemove }: {
         <label style={{ ...s.label, marginBottom: 10 }}>
           Risposta di riferimento
           <span style={{ fontWeight: 400, color: "#6b7280", fontSize: 11, marginLeft: 4 }}>
-            (visibile al docente in fase di correzione — non usata per auto-grading)
+            {modalita === "esercitazione" ? "(obbligatoria; mostrata dopo il tentativo dello studente)" : "(visibile al docente in fase di correzione — non usata per auto-grading)"}
           </span>
           <input value={d.rispostaAttesa || ""} onChange={e => set({ rispostaAttesa: e.target.value })}
             style={s.input} placeholder="Es. covalente, ibridati, adiacente..." />
@@ -211,9 +219,9 @@ function DomandaEditor({ d, idx, onChange, onRemove }: {
       {d.tipo === "testo_libero" && (
         <div>
           <label style={{ ...s.label, marginBottom: 12 }}>
-            Risposta di riferimento
+            {modalita === "esercitazione" ? "Soluzione svolta" : "Risposta di riferimento"}
             <span style={{ fontWeight: 400, color: "#6b7280", fontSize: 11, marginLeft: 4 }}>
-              (visibile solo al docente in fase di correzione — non usata per auto-grading)
+              {modalita === "esercitazione" ? "(obbligatoria; mostrata allo studente dopo il suo tentativo)" : "(visibile solo al docente in fase di correzione — non usata per auto-grading)"}
             </span>
             <textarea value={d.rispostaAttesa || ""} onChange={e => set({ rispostaAttesa: e.target.value })}
               rows={3} style={{ ...s.input, resize: "vertical" as const }} placeholder="Es. Descrivi i passaggi A, B, C. Accettato anche citare solo A e B se motivato." />
@@ -311,7 +319,7 @@ function TentativoDetail({ tentativo, domande, onCorrezione, onAzzerato, quizTit
       qHtml += `
       <div class="domanda">
         <div class="d-header">Domanda ${i + 1} &middot; ${TIPI_LABEL[d.tipo] || d.tipo}</div>
-        <div class="d-testo">${d.testo}</div>
+        <div class="d-testo">${renderInlineMathHtml(d.testo)}</div>
         <div class="riga"><strong>Risposta:</strong> ${risposta ? `<span class="ans">${risposta}</span>` : "<em>non risposto</em>"}</div>
         <div class="riga">${esitoHtml}</div>
         ${notaHtml}
@@ -335,6 +343,11 @@ function TentativoDetail({ tentativo, domande, onCorrezione, onAzzerato, quizTit
   .domanda { border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; break-inside: avoid; }
   .d-header { font-size: 12px; color: #6b7280; margin-bottom: 5px; }
   .d-testo { font-size: 15px; font-weight: 700; color: #20489a; margin-bottom: 8px; line-height: 1.45; }
+  .quiz-math-vector { position: relative; display: inline-block; white-space: nowrap; }
+  .quiz-math-vector::before { content: "→"; position: absolute; left: 0; right: 0; top: -0.36em; font-size: 0.78em; line-height: 1; text-align: center; }
+  .quiz-math-root { display: inline-flex; align-items: flex-start; vertical-align: middle; white-space: nowrap; }
+  .quiz-math-root-symbol { align-self: flex-end; padding-right: 0.03em; font-size: 1.28em; line-height: 1; }
+  .quiz-math-root-content { margin-top: 0.08em; padding: 0 0.04em; border-top: 1.5px solid currentColor; line-height: 1.2; }
   .riga { margin-bottom: 5px; line-height: 1.4; }
   .ans { font-weight: 600; }
   .ok { color: #12753a; font-weight: 700; }
@@ -443,7 +456,8 @@ function TentativoDetail({ tentativo, domande, onCorrezione, onAzzerato, quizTit
               <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 5 }}>
                 Domanda {i + 1} · <span style={{ fontStyle: "italic" }}>{TIPI.find(t => t.value === d.tipo)?.label}</span>
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: "#20489a", marginBottom: 8, lineHeight: 1.5 }}>{d.testo}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#20489a", marginBottom: 8, lineHeight: 1.5 }}
+                dangerouslySetInnerHTML={{ __html: renderInlineMathHtml(d.testo) }} />
               <div style={{ fontSize: 15, lineHeight: 1.5 }}>
                 <span style={{ color: "#6b7280" }}>Risposta: </span>
                 <span style={{ fontWeight: 600 }}>{risposta || <em style={{ color: "#aaa" }}>non risposto</em>}</span>
@@ -605,7 +619,7 @@ function TentativoDetail({ tentativo, domande, onCorrezione, onAzzerato, quizTit
                 Nota — Domanda {i + 1}
               </div>
               <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 14, fontStyle: "italic", lineHeight: 1.5 }}>
-                {d.testo}
+                <span dangerouslySetInnerHTML={{ __html: renderInlineMathHtml(d.testo) }} />
               </div>
               <textarea
                 value={corrInfo?.nota || ""}
@@ -684,11 +698,12 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
   lezioni: LezioneRef[];
   defaultLezioneIds?: number[];
   initial?: QuizItem;
-  draft?: { titolo: string; domande: Domanda[] };
+  draft?: { titolo: string; modalita: ModalitaQuiz; domande: Domanda[] };
   onSaved: (q: QuizItem) => void;
   onCancel: () => void;
 }) {
   const [titolo, setTitolo] = useState(initial?.titolo ?? draft?.titolo ?? "");
+  const [modalita, setModalita] = useState<ModalitaQuiz>(initial?.modalita ?? draft?.modalita ?? "test");
   const [domande, setDomande] = useState<Domanda[]>(
     initial?.domande?.length ? initial.domande : draft?.domande?.length ? draft.domande : [domandaVuota()]
   );
@@ -703,7 +718,7 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
   const [jsonError, setJsonError] = useState("");
 
   function openJsonEditor() {
-    const obj = { titolo, domande };
+    const obj = { titolo, modalita, domande };
     setJsonText(JSON.stringify(obj, null, 2));
     setJsonError("");
     setShowJson(true);
@@ -713,6 +728,7 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
     const result = parseQuizJson(jsonText);
     if (typeof result === "string") { setJsonError(result); return; }
     setTitolo(result.titolo);
+    setModalita(result.modalita);
     setDomande(result.domande);
     setJsonError("");
     setShowJson(false);
@@ -729,7 +745,7 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
     }
     if (d.tipo === "vero_falso") return !!d.rispostaCorretta;
     return true;
-  });
+  }) && (modalita !== "esercitazione" || domande.every(d => !!d.rispostaAttesa?.trim()));
 
   async function handleSave() {
     if (!canSave) return;
@@ -737,7 +753,7 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
     try {
       const url = initial ? `/api/quiz/${initial.id}` : "/api/quiz";
       const method = initial ? "PATCH" : "POST";
-      const body = { lezioneIds: selectedLezioneIds, titolo: titolo.trim(), domande };
+      const body = { lezioneIds: selectedLezioneIds, titolo: titolo.trim(), modalita, domande };
       const res = await fetch(url, {
         method, credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -796,13 +812,26 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
           <input value={titolo} onChange={e => setTitolo(e.target.value)} style={s.input} placeholder="Es. Verifica capitolo 3" />
         </label>
 
+        <label style={{ ...s.label, marginBottom: 14 }}>
+          Modalità
+          <select value={modalita} onChange={e => setModalita(e.target.value as ModalitaQuiz)} style={s.input}>
+            <option value="test">Test valutato (con correzione docente)</option>
+            <option value="esercitazione">Esercitazione (rivelazione guidata, senza voto)</option>
+          </select>
+          {modalita === "esercitazione" && (
+            <span style={{ fontWeight: 400, color: "#6b7280", fontSize: 11 }}>
+              Per ogni domanda lo studente inserisce un tentativo e poi rivela la soluzione; le risposte restano nel browser.
+            </span>
+          )}
+        </label>
+
         <div style={{ marginBottom: 14 }}>
           <LezioniSelect lezioni={lezioni} selected={selectedLezioneIds} onChange={setSelectedLezioneIds} />
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 14 }}>
           {domande.map((d, i) => (
-            <DomandaEditor key={i} d={d} idx={i}
+            <DomandaEditor key={i} d={d} idx={i} modalita={modalita}
               onChange={updated => aggiornaDomanda(i, updated)}
               onRemove={() => rimuoviDomanda(i)} />
           ))}
@@ -826,12 +855,14 @@ function QuizForm({ lezioni, defaultLezioneIds, initial, draft, onSaved, onCance
 }
 
 // ── Parse JSON ────────────────────────────────────────────────────────────────
-function parseQuizJson(text: string): { titolo: string; domande: Domanda[] } | string {
+function parseQuizJson(text: string): { titolo: string; modalita: ModalitaQuiz; domande: Domanda[] } | string {
   let obj: any;
   try { obj = JSON.parse(text); } catch { return "JSON non valido: controlla virgole e parentesi."; }
   if (!obj || typeof obj !== "object") return "Il JSON deve essere un oggetto.";
   if (!obj.titolo || typeof obj.titolo !== "string" || !obj.titolo.trim()) return 'Campo "titolo" mancante o vuoto.';
   if (!Array.isArray(obj.domande) || obj.domande.length === 0) return 'Campo "domande" mancante o array vuoto.';
+  const modalita: ModalitaQuiz = obj.modalita ?? "test";
+  if (modalita !== "test" && modalita !== "esercitazione") return 'Campo "modalita" non valido: usa "test" o "esercitazione".';
   const tipiValidi = new Set(["mcq", "vero_falso", "completamento", "testo_libero"]);
   for (let i = 0; i < obj.domande.length; i++) {
     const d = obj.domande[i];
@@ -899,7 +930,12 @@ function parseQuizJson(text: string): { titolo: string; domande: Domanda[] } | s
     }
     return out;
   });
-  return { titolo: obj.titolo.trim(), domande };
+  if (modalita === "esercitazione") {
+    for (let i = 0; i < domande.length; i++) {
+      if (!domande[i].rispostaAttesa?.trim()) return `Domanda ${i + 1}: "rispostaAttesa" è obbligatoria per un'esercitazione.`;
+    }
+  }
+  return { titolo: obj.titolo.trim(), modalita, domande };
 }
 
 // ── Componente principale QuizEditor ─────────────────────────────────────────
@@ -934,7 +970,7 @@ export default function QuizEditor({
   }
   const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState("");
-  const [importDraft, setImportDraft] = useState<{ titolo: string; domande: Domanda[] } | null>(null);
+  const [importDraft, setImportDraft] = useState<{ titolo: string; modalita: ModalitaQuiz; domande: Domanda[] } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const previewNavigation = useQuizNavigation("quiz-editor");
   const previewQuizId = previewNavigation.quizId;
@@ -1151,7 +1187,9 @@ function QuizCard({ q, lezioni, expandedQuiz, tentativi, loadingTentativi, editi
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 14, color: "#20489a", marginBottom: 3 }}>{q.titolo}</div>
           <div style={{ fontSize: 12, color: "#6b7280" }}>
-            {(q.domande as Domanda[]).length} domande · {q._count?.tentativi ?? "?"} tentativi
+            {q.modalita === "esercitazione"
+              ? `${(q.domande as Domanda[]).length} domande · esercitazione senza tentativi registrati`
+              : `${(q.domande as Domanda[]).length} domande · ${q._count?.tentativi ?? "?"} tentativi`}
           </div>
           {q.lezioni?.length > 0 && (
             <div style={{ marginTop: 5, display: "flex", flexWrap: "wrap", gap: 4 }}>
@@ -1167,10 +1205,12 @@ function QuizCard({ q, lezioni, expandedQuiz, tentativi, loadingTentativi, editi
           <button onClick={() => setShowAssegna(true)} style={{ ...s.btnOutline, fontSize: 12, padding: "5px 12px" }}>Assegna studenti</button>
           <button onClick={() => onPreview(q.id)} style={{ ...s.btnOutline, fontSize: 12, padding: "5px 12px" }}>👁 Testa</button>
           <button onClick={() => { onEdit(q); }} style={{ ...s.btnOutline, fontSize: 12, padding: "5px 12px" }}>Modifica</button>
-          <button onClick={() => expandedQuiz === q.id ? setExpandedQuiz(null) : onLoadTentativi(q.id)}
-            style={{ ...s.btn("#4268b3"), fontSize: 12, padding: "5px 12px" }}>
-            {loadingTentativi === q.id ? "..." : expandedQuiz === q.id ? "Chiudi" : "Risultati"}
-          </button>
+          {q.modalita !== "esercitazione" && (
+            <button onClick={() => expandedQuiz === q.id ? setExpandedQuiz(null) : onLoadTentativi(q.id)}
+              style={{ ...s.btn("#4268b3"), fontSize: 12, padding: "5px 12px" }}>
+              {loadingTentativi === q.id ? "..." : expandedQuiz === q.id ? "Chiudi" : "Risultati"}
+            </button>
+          )}
           <button onClick={() => onDelete(q.id)} style={{ ...s.btn("#c62828"), fontSize: 12, padding: "5px 12px" }}>Elimina</button>
         </div>
       </div>
@@ -1181,7 +1221,7 @@ function QuizCard({ q, lezioni, expandedQuiz, tentativi, loadingTentativi, editi
         </div>
       )}
 
-      {expandedQuiz === q.id && (
+      {q.modalita !== "esercitazione" && expandedQuiz === q.id && (
         <div style={{ borderTop: "1px solid #dbe4f1", padding: "12px 16px" }}>
           <StatiStudenti quizId={q.id} versione={versioneStati} />
           {!tentativi[q.id]?.length ? (
