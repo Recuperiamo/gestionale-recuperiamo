@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../auth/[...nextauth]/authOptions';
 import { PrismaClient } from '@prisma/client';
+import { lezioniAccessibiliWhere } from '../../lib/lezioniAccess';
 
 const prisma = new PrismaClient();
 
@@ -34,25 +35,21 @@ export async function GET(req) {
   const clienteId = isAdmin ? Number(clienteIdParam) : session.user?.clienteId;
   if (!clienteId) return NextResponse.json([]);
 
-  const assegnazioni = await prisma.assegnazioneLezione.findMany({
-    where: { clienteId: Number(clienteId) },
+  const lezioni = await prisma.lezione.findMany({
+    where: await lezioniAccessibiliWhere(prisma, Number(clienteId)),
     include: {
-      lezione: {
-        include: {
-          argomento: { include: { macroArgomento: true } },
-          macroArgomento: true,
-        }
-      }
+      argomento: { include: { macroArgomento: true } },
+      macroArgomento: true,
     },
     orderBy: [
-      { lezione: { macroArgomento: { ordine: 'asc' } } },
-      { lezione: { argomento: { ordine: 'asc' } } },
-      { lezione: { ordine: 'asc' } },
-      { lezione: { titolo: 'asc' } },
+      { macroArgomento: { ordine: 'asc' } },
+      { argomento: { ordine: 'asc' } },
+      { ordine: 'asc' },
+      { titolo: 'asc' },
     ],
   });
 
-  return NextResponse.json(assegnazioni.map(a => a.lezione));
+  return NextResponse.json(lezioni);
 }
 
 // POST — crea lezione (solo admin)

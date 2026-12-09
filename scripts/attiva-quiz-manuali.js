@@ -13,6 +13,15 @@ async function main() {
       SELECT DISTINCT ql."quizId", al."clienteId"
       FROM "QuizLezione" ql
       JOIN "AssegnazioneArgomento" al ON al."argomentoId" = ql."lezioneId"
+      UNION
+      SELECT ql."quizId", aa."clienteId"
+      FROM "QuizLezione" ql
+      JOIN "ArgomentoDidattico" l ON l."id" = ql."lezioneId"
+      JOIN "AssegnazioneTema" aa ON aa."argomentoId" = l."argomentoId"
+      WHERE NOT EXISTS (
+        SELECT 1 FROM "EsclusioneLezioneArgomento" e
+        WHERE e."assegnazioneId" = aa."id" AND e."lezioneId" = l."id"
+      )
       ON CONFLICT DO NOTHING
     `;
     await tx.config.upsert({

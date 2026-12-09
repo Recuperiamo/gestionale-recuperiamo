@@ -7,6 +7,7 @@ import Link from "next/link";
 import Navbar from "../components/Navbar";
 import { FullPageSpinner } from "../components/Spinner";
 import AssegnaLezioneModal from "../components/lezioni/AssegnaLezioneModal";
+import AssegnaArgomentoModal from "../components/lezioni/AssegnaArgomentoModal";
 
 // ── Materie con ordine fisso ──────────────────────────────────────────────────
 const MATERIE = [
@@ -276,6 +277,7 @@ function LezioniPageInner() {
   const [modalMacro, setModalMacro] = useState(null);
   const [modalArgomento, setModalArgomento] = useState(null);
   const [modalAssegna, setModalAssegna] = useState(null);
+  const [modalAssegnaArgomento, setModalAssegnaArgomento] = useState(null);
 
   const [openMacro, setOpenMacro] = useState(new Set());
   const [openArg, setOpenArg] = useState(new Set());
@@ -346,7 +348,7 @@ function LezioniPageInner() {
     loadAll();
   }
   async function deleteArgomento(id){
-    if(!confirm("Eliminare questo argomento?")) return;
+    if(!confirm("Eliminare questo argomento? Anche le sue assegnazioni agli studenti saranno rimosse; le assegnazioni singole delle lezioni restano.")) return;
     await fetch(`/api/argomenti/${id}`,{method:"DELETE"});
     loadAll();
   }
@@ -357,7 +359,12 @@ function LezioniPageInner() {
   }
   async function promuoviArgomento(arg){
     if(!confirm(`Promuovere "${arg.nome}" a macro-argomento?`)) return;
-    await fetch(`/api/argomenti/${arg.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({op:"promuovi"})});
+    const response = await fetch(`/api/argomenti/${arg.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({op:"promuovi"})});
+    if (!response.ok) {
+      const data = await response.json();
+      alert(data.error || "Impossibile promuovere l'argomento.");
+      return;
+    }
     loadAll();
   }
 
@@ -600,6 +607,7 @@ function LezioniPageInner() {
                                 <span style={{ fontSize:11,color:C.sub }}>{lezArg.length} lezioni</span>
                                 {isAdmin && !organizza && (
                                   <div style={{ display:"flex",gap:4 }} onClick={e=>e.stopPropagation()}>
+                                    <button title="Assegna argomento" aria-label={`Assegna argomento ${arg.nome}`} onClick={()=>setModalAssegnaArgomento(arg)} style={btnXS}>👥</button>
                                     <button title="Promuovi a macro-argomento" onClick={()=>promuoviArgomento(arg)} style={btnXS}>⬆️</button>
                                     <button onClick={()=>setModalArgomento(arg)} style={btnXS}>✏️</button>
                                     <button onClick={()=>deleteArgomento(arg.id)} style={{...btnXS,color:C.red}}>🗑</button>
@@ -699,6 +707,10 @@ function LezioniPageInner() {
       {modalAssegna!==null && (
         <AssegnaLezioneModal key={modalAssegna.id} lezione={modalAssegna}
           onClose={()=>setModalAssegna(null)} onSaved={loadAll}/>
+      )}
+      {modalAssegnaArgomento!==null && (
+        <AssegnaArgomentoModal key={modalAssegnaArgomento.id} argomento={modalAssegnaArgomento}
+          onClose={()=>setModalAssegnaArgomento(null)}/>
       )}
       </div>
     </div>

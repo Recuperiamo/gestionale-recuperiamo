@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../auth/[...nextauth]/authOptions';
 import { PrismaClient } from '@prisma/client';
+import { studentePuoAccedereLezione } from '../../../lib/lezioniAccess';
 
 const prisma = new PrismaClient();
 
@@ -27,7 +28,7 @@ export async function GET(req, { params }) {
 
   if (!isAdmin) {
     const clienteId = Number(session.user?.clienteId);
-    const assegnato = lezione.assegnazioni.some(a => a.clienteId === clienteId);
+    const assegnato = await studentePuoAccedereLezione(prisma, id, clienteId);
     if (!assegnato) return NextResponse.json({ error: 'Non autorizzato' }, { status: 403 });
   }
 

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../auth/[...nextauth]/authOptions';
 import { PrismaClient } from '@prisma/client';
+import { lezioniAccessibiliWhere, studentePuoAccedereLezione } from '../../../../lib/lezioniAccess';
 
 const prisma = new PrismaClient();
 
@@ -20,10 +21,7 @@ async function getVisibleLessonIds(id, session, isAdmin) {
     return { response: NextResponse.json({ error: 'Non autorizzato' }, { status: 403 }) };
   }
 
-  const assegnazione = await prisma.assegnazioneLezione.findFirst({
-    where: { lezioneId: id, clienteId },
-    select: { id: true },
-  });
+  const assegnazione = await studentePuoAccedereLezione(prisma, id, clienteId);
   if (!assegnazione) {
     return { response: NextResponse.json({ error: 'Non autorizzato' }, { status: 403 }) };
   }
@@ -53,7 +51,7 @@ export async function GET(req, { params }) {
   const lezioni = await prisma.lezione.findMany({
     where: {
       id: { in: linkedIds },
-      ...(isAdmin ? {} : { assegnazioni: { some: { clienteId: access.clienteId } } }),
+      ...(isAdmin ? {} : await lezioniAccessibiliWhere(prisma, access.clienteId)),
     },
     select: { id: true, titolo: true, materia: true, anno: true },
     orderBy: [{ materia: 'asc' }, { titolo: 'asc' }],

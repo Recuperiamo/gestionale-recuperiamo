@@ -95,6 +95,7 @@ model Client {
   programmi          Programma[]
   promemoria         Nota[]                @relation("ClienteNote")
   lezioniAssegnate   AssegnazioneLezione[]
+  argomentiAssegnati AssegnazioneArgomento[]
   lavagnaV2Abilitata Boolean               @default(false)
   lavagneV2          Lavagna[]
   tentativiQuiz      TentativoQuiz[]
@@ -466,6 +467,7 @@ model Argomento {
   createdAt        DateTime        @default(now())
   macroArgomento   MacroArgomento? @relation(fields: [macroArgomentoId], references: [id], onDelete: SetNull)
   lezioni          Lezione[]
+  assegnazioni     AssegnazioneArgomento[]
 
   @@index([macroArgomentoId])
 }
@@ -488,6 +490,7 @@ model Lezione {
   argomento            Argomento?            @relation(fields: [argomentoId], references: [id], onDelete: SetNull)
   macroArgomento       MacroArgomento?       @relation(fields: [macroArgomentoId], references: [id], onDelete: SetNull)
   assegnazioni         AssegnazioneLezione[]
+  esclusioniArgomento  EsclusioneLezioneArgomento[]
   quizzes              QuizLezione[]
   collegamentiA        LezioneCollegamento[] @relation("LezioneCollegamentoA")
   collegamentiB        LezioneCollegamento[] @relation("LezioneCollegamentoB")
@@ -511,6 +514,30 @@ model AssegnazioneLezione {
   @@unique([lezioneId, clienteId])
   @@index([clienteId])
   @@map("AssegnazioneArgomento")
+}
+
+model AssegnazioneArgomento {
+  id          Int                           @id @default(autoincrement())
+  argomentoId Int
+  clienteId   Int
+  createdAt   DateTime                      @default(now())
+  argomento   Argomento                     @relation(fields: [argomentoId], references: [id], onDelete: Cascade)
+  cliente     Client                        @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  esclusioni  EsclusioneLezioneArgomento[]
+
+  @@unique([argomentoId, clienteId])
+  @@index([clienteId])
+  @@map("AssegnazioneTema")
+}
+
+model EsclusioneLezioneArgomento {
+  assegnazioneId Int
+  lezioneId      Int
+  assegnazione   AssegnazioneArgomento @relation(fields: [assegnazioneId], references: [id], onDelete: Cascade)
+  lezione        Lezione               @relation(fields: [lezioneId], references: [id], onDelete: Cascade)
+
+  @@id([assegnazioneId, lezioneId])
+  @@index([lezioneId])
 }
 
 model LezioneCollegamento {

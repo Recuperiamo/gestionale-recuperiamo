@@ -5,6 +5,7 @@ import { authOptions } from '../auth/[...nextauth]/authOptions'
 import { PrismaClient } from '@prisma/client'
 import { assegnazioneQuizManualeAttiva } from '../../lib/quizAccess'
 import { domandeConModalita, domandeSenzaModalita, modalitaQuizDaDomande } from '../../lib/quizMode'
+import { studentePuoAccedereLezione } from '../../lib/lezioniAccess'
 
 const prisma = new PrismaClient()
 
@@ -44,9 +45,7 @@ export async function GET(req) {
 
   if (!isAdmin) {
     const clienteId = Number(session.user?.clienteId)
-    const assegnato = await prisma.assegnazioneLezione.findUnique({
-      where: { lezioneId_clienteId: { lezioneId, clienteId } },
-    })
+    const assegnato = await studentePuoAccedereLezione(prisma, lezioneId, clienteId)
     if (!assegnato) return NextResponse.json({ error: 'Non autorizzato' }, { status: 403 })
   }
 

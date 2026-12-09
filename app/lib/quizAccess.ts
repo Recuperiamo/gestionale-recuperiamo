@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { lezioniAccessibiliWhere } from "./lezioniAccess";
 
 export async function assegnazioneQuizManualeAttiva() {
   const config = await prisma.config.findUnique({ where: { key: "quiz_assegnazione_manuale" } });
@@ -13,8 +14,8 @@ export async function studentePuoAccedereQuiz(quizId: number, clienteId: number)
       select: { quizId: true },
     }));
   }
-  return !!(await prisma.assegnazioneLezione.findFirst({
-    where: { clienteId, lezione: { quizzes: { some: { quizId } } } },
+  return !!(await prisma.lezione.findFirst({
+    where: { ...await lezioniAccessibiliWhere(prisma, clienteId), quizzes: { some: { quizId } } },
     select: { id: true },
   }));
 }

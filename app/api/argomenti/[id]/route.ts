@@ -21,21 +21,30 @@ export async function PATCH(req, { params }) {
 
   // Operazione speciale: promuovi ad MacroArgomento
   if (body.op === 'promuovi') {
-    const arg = await prisma.argomento.findUnique({ where: { id }, include: { macroArgomento: true } });
-    const nuovoMacro = await prisma.macroArgomento.create({
-      data: {
-        nome: arg.nome,
-        materia: arg.macroArgomento?.materia || 'Generale',
-        ordine: 0,
-      }
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "Argomento" WHERE "id" = ${id} FOR UPDATE`;
+      const arg = await tx.argomento.findUnique({ where: { id }, include: { macroArgomento: true } });
+      if (!arg) return { nonTrovato: true };
+      if (await tx.assegnazioneArgomento.count({ where: { argomentoId: id } })) return { assegnato: true };
+      const nuovoMacro = await tx.macroArgomento.create({
+        data: {
+          nome: arg.nome,
+          materia: arg.macroArgomento?.materia || 'Generale',
+          ordine: 0,
+        }
+      });
+      await tx.lezione.updateMany({
+        where: { argomentoId: id },
+        data: { macroArgomentoId: nuovoMacro.id, argomentoId: null }
+      });
+      await tx.argomento.delete({ where: { id } });
+      return { nuovoMacro };
     });
-    // Sposta le lezioni figlie al nuovo macroArgomento
-    await prisma.lezione.updateMany({
-      where: { argomentoId: id },
-      data: { macroArgomentoId: nuovoMacro.id, argomentoId: null }
-    });
-    await prisma.argomento.delete({ where: { id } });
-    return NextResponse.json({ ok: true, nuovoMacro });
+    if (result.nonTrovato) return NextResponse.json({ error: "Argomento non trovato" }, { status: 404 });
+    if (result.assegnato) {
+      return NextResponse.json({ error: "Rimuovi prima le assegnazioni dell'argomento: la promozione non le conserva." }, { status: 409 });
+    }
+    return NextResponse.json({ ok: true, nuovoMacro: result.nuovoMacro });
   }
 
   const updated = await prisma.argomento.update({

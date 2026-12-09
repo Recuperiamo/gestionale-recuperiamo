@@ -22,22 +22,25 @@ describe("Accesso ai test", () => {
   const db = {
     config: { findUnique: jest.fn() },
     assegnazioneQuiz: { findUnique: jest.fn() },
-    assegnazioneLezione: { findFirst: jest.fn() },
+    lezione: { findFirst: jest.fn() },
   };
-  const access = loadModule("app/lib/quizAccess.ts", { "./prisma": { prisma: db } });
+  const access = loadModule("app/lib/quizAccess.ts", {
+    "./prisma": { prisma: db },
+    "./lezioniAccess": { lezioniAccessibiliWhere: async () => ({ OR: [{ assegnazioni: { some: { clienteId: 8 } } }] }) },
+  });
 
   beforeEach(() => {
     db.config.findUnique.mockReset();
     db.assegnazioneQuiz.findUnique.mockReset();
-    db.assegnazioneLezione.findFirst.mockReset();
+    db.lezione.findFirst.mockReset();
   });
 
   test("prima dell'attivazione conserva l'accesso tramite lezione", async () => {
     db.config.findUnique.mockResolvedValue(null);
-    db.assegnazioneLezione.findFirst.mockResolvedValue({ id: 1 });
+    db.lezione.findFirst.mockResolvedValue({ id: 1 });
     expect(await access.studentePuoAccedereQuiz(4, 8)).toBe(true);
-    expect(db.assegnazioneLezione.findFirst).toHaveBeenCalledWith({
-      where: { clienteId: 8, lezione: { quizzes: { some: { quizId: 4 } } } }, select: { id: true },
+    expect(db.lezione.findFirst).toHaveBeenCalledWith({
+      where: { OR: [{ assegnazioni: { some: { clienteId: 8 } } }], quizzes: { some: { quizId: 4 } } }, select: { id: true },
     });
     expect(db.assegnazioneQuiz.findUnique).not.toHaveBeenCalled();
   });
@@ -47,7 +50,7 @@ describe("Accesso ai test", () => {
     db.assegnazioneQuiz.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ quizId: 4 });
     expect(await access.studentePuoAccedereQuiz(4, 8)).toBe(false);
     expect(await access.studentePuoAccedereQuiz(4, 8)).toBe(true);
-    expect(db.assegnazioneLezione.findFirst).not.toHaveBeenCalled();
+    expect(db.lezione.findFirst).not.toHaveBeenCalled();
     expect(await access.studentePuoAccedereQuiz(4, 0)).toBe(false);
   });
 });
@@ -240,9 +243,10 @@ describe("Registrazione dell'avvio", () => {
     "next/server": { NextResponse: response },
     "next-auth": { getServerSession: async () => session },
     "../../../auth/[...nextauth]/authOptions": { authOptions: {} },
-    "../../../../lib/prisma": { prisma: { $transaction: fn => fn(tx) } },
+    "../../../../lib/prisma": { prisma: { $transaction: fn => fn(tx), quiz: { findUnique: async () => ({ domande: [{ tipo: "mcq" }] }) } } },
     "../../../../lib/quizAccess": { studentePuoAccedereQuiz: access },
     "../../../../lib/notifiche": { creaNotificheStaffQuiz: crea, inviaPushStaffSenzaInterrompere: push },
+    "../../../../lib/quizMode": loadModule("app/lib/quizMode.ts", {}),
   });
 
   test("la correzione include le domande di completamento a valutazione manuale", async () => {
@@ -262,6 +266,7 @@ describe("Registrazione dell'avvio", () => {
       "../../../../auth/[...nextauth]/authOptions": { authOptions: {} },
       "@prisma/client": { PrismaClient: function () { return prisma; } },
       "../../../../../lib/statoQuiz": loadModule("app/lib/statoQuiz.ts", {}),
+      "../../../../../lib/quizMode": loadModule("app/lib/quizMode.ts", {}),
     });
     const result = await route.PATCH({ json: async () => ({ correzioneManuale: { 1: { livello: "completo" } } }) }, {
       params: Promise.resolve({ id: "4", tid: "12" }),
@@ -527,6 +532,7 @@ describe("Registrazione dell'avvio", () => {
           "@prisma/client": { PrismaClient: function () { return prisma; } },
           "../../../../lib/quizAccess": { studentePuoAccedereQuiz: async () => true },
           "../../../../lib/statoQuiz": loadModule("app/lib/statoQuiz.ts", {}),
+          "../../../../lib/quizMode": loadModule("app/lib/quizMode.ts", {}),
           "../../../../lib/notifiche": { creaNotificheStaffQuiz: crea, inviaPushStaffSenzaInterrompere: push },
         });
         const request = { json: async () => ({ risposte: { 0: "a" } }) };
@@ -553,6 +559,7 @@ describe("Registrazione dell'avvio", () => {
           "@prisma/client": { PrismaClient: function () { return prisma; } },
           "../../../../lib/quizAccess": { studentePuoAccedereQuiz: async () => true },
           "../../../../lib/statoQuiz": loadModule("app/lib/statoQuiz.ts", {}),
+          "../../../../lib/quizMode": loadModule("app/lib/quizMode.ts", {}),
           "../../../../lib/notifiche": { creaNotificheStaffQuiz: crea, inviaPushStaffSenzaInterrompere: push },
         });
         expect((await route.POST({ json: async () => ({ risposte: {} }) }, { params: Promise.resolve({ id: "4" }) })).status).toBe(201);

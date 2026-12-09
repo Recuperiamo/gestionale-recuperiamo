@@ -77,6 +77,7 @@ export default function AssegnaLezioneModal({ lezione, onClose, onSaved }: {
       <div role="dialog" aria-modal="true" aria-labelledby="assegna-lezione-titolo" style={{ background: "#fff", borderRadius: 12, padding: 28, width: 460, maxWidth: "95vw", maxHeight: "80vh", overflowY: "auto" }}>
         <h3 id="assegna-lezione-titolo" style={{ margin: "0 0 4px", color: "#1e1b4b" }}>Assegna lezione</h3>
         <p style={{ margin: "0 0 16px", color: "#6b7280", fontSize: 13 }}>{lezione.titolo}</p>
+        <p style={{ color: "#6b7280", fontSize: 13 }}>Qui gestisci le assegnazioni singole. L’accesso tramite argomento si gestisce separatamente.</p>
         {errore && <p role="alert" style={{ color: "#b91c1c" }}>{errore}</p>}
         {!loading && caricamentoOk && studenti.length === 0 && <p>Nessuno studente disponibile.</p>}
         {loading ? <p>Carico...</p> : studenti.map(studente => (

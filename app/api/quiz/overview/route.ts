@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client'
 import { assegnazioneQuizManualeAttiva } from '../../../lib/quizAccess'
 import { statoQuiz } from '../../../lib/statoQuiz'
 import { modalitaQuizDaDomande } from '../../../lib/quizMode'
+import { lezioniAccessibiliWhere } from '../../../lib/lezioniAccess'
 
 const prisma = new PrismaClient()
 
@@ -56,21 +57,17 @@ export async function GET(req) {
   }
 
   // Lezioni assegnate allo studente → quiz collegati via QuizLezione
-  const assegnazioni = await prisma.assegnazioneLezione.findMany({
-    where: { clienteId },
+  const lezioni = await prisma.lezione.findMany({
+    where: await lezioniAccessibiliWhere(prisma, clienteId),
     include: {
-      avvii: { where: { clienteId }, select: { quizId: true } },
-      lezione: {
+      quizzes: {
         include: {
-          quizzes: {
+          quiz: {
             include: {
-              quiz: {
-                include: {
-                  tentativi: {
-                    where: { clienteId },
-                    select: { id: true, punteggio: true, completatoAt: true, correzioneManuale: true },
-                  },
-                },
+              avvii: { where: { clienteId }, select: { quizId: true } },
+              tentativi: {
+                where: { clienteId },
+                select: { id: true, punteggio: true, completatoAt: true, correzioneManuale: true },
               },
             },
           },
@@ -79,10 +76,10 @@ export async function GET(req) {
     },
   })
 
-  const result = assegnazioni
-    .map(a => ({
-      lezione: { id: a.lezione.id, titolo: a.lezione.titolo, materia: a.lezione.materia },
-      quizzes: a.lezione.quizzes
+  const result = lezioni
+    .map(lezione => ({
+      lezione: { id: lezione.id, titolo: lezione.titolo, materia: lezione.materia },
+      quizzes: lezione.quizzes
         .map(({ quiz: q }) => {
           const modalita = modalitaQuizDaDomande(q.domande)
           return {

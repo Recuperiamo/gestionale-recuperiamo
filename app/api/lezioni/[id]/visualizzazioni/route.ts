@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../auth/[...nextauth]/authOptions';
 import { PrismaClient } from '@prisma/client';
+import { studentePuoAccedereLezione } from '../../../../lib/lezioniAccess';
 
 const prisma = new PrismaClient();
 const PAGE_SIZE = 50;
@@ -70,10 +71,7 @@ export async function POST(req, { params }) {
 
   const body = await req.json();
   if (body.evento === 'apertura') {
-    const assegnazione = await prisma.assegnazioneLezione.findFirst({
-      where: { lezioneId, clienteId },
-      select: { id: true },
-    });
+    const assegnazione = await studentePuoAccedereLezione(prisma, lezioneId, clienteId);
     if (!assegnazione) return NextResponse.json({ error: 'Non autorizzato' }, { status: 403 });
 
     const visualizzazione = await prisma.lezioneVisualizzazione.create({
