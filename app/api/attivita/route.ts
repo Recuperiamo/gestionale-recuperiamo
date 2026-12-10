@@ -23,6 +23,20 @@ function toPositiveNumber(value) {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+function omitPdpFromAttivita(attivita) {
+  const cliente = attivita.pacchetto?.cliente;
+  if (!cliente) return attivita;
+  const clienteSenzaPdp = { ...cliente };
+  delete clienteSenzaPdp.pdp;
+  return {
+    ...attivita,
+    pacchetto: {
+      ...attivita.pacchetto,
+      cliente: clienteSenzaPdp,
+    },
+  };
+}
+
 // simple zero-pad helper
 function pad2(n) {
   return String(n).padStart(2, '0')
@@ -82,7 +96,7 @@ export async function GET(request) {
       if (!attivita) return NextResponse.json({ error: 'Attività non trovata' }, { status: 404 })
       if (isCliente && attivita.clienteId !== sessionClienteId)
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-      return NextResponse.json(attivita)
+      return NextResponse.json(isCliente ? omitPdpFromAttivita(attivita) : attivita)
     }
 
   const where = {}
@@ -110,7 +124,7 @@ export async function GET(request) {
       include: { pacchetto: { include: { cliente: true } } },
       orderBy: { createdAt: 'desc' }
     })
-    return NextResponse.json(attivitaList)
+    return NextResponse.json(isCliente ? attivitaList.map(omitPdpFromAttivita) : attivitaList)
   } catch (err) {
     console.error('Errore GET /api/attivita:', err)
     return NextResponse.json({ error: 'Errore interno' }, { status: 500 })

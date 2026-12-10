@@ -14,7 +14,18 @@ export async function GET() {
     orderBy: [{ ordine: 'asc' }, { nome: 'asc' }],
     include: {
       macroArgomento: true,
-      lezioni: { orderBy: [{ anno: 'asc' }, { titolo: 'asc' }] }
+      lezioni: {
+        orderBy: [{ anno: 'asc' }, { titolo: 'asc' }],
+        select: {
+          id: true,
+          titolo: true,
+          materia: true,
+          anno: true,
+          ordine: true,
+          argomentoId: true,
+          macroArgomentoId: true,
+        },
+      }
     }
   });
 

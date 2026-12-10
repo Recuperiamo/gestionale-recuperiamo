@@ -16,10 +16,32 @@ export async function GET() {
       argomenti: {
         orderBy: [{ ordine: 'asc' }, { nome: 'asc' }],
         include: {
-          lezioni: { orderBy: [{ anno: 'asc' }, { titolo: 'asc' }] }
+          lezioni: {
+            orderBy: [{ anno: 'asc' }, { titolo: 'asc' }],
+            select: {
+              id: true,
+              titolo: true,
+              materia: true,
+              anno: true,
+              ordine: true,
+              argomentoId: true,
+              macroArgomentoId: true,
+            },
+          }
         }
       },
-      lezioni: { orderBy: [{ anno: 'asc' }, { titolo: 'asc' }] }
+      lezioni: {
+        orderBy: [{ anno: 'asc' }, { titolo: 'asc' }],
+        select: {
+          id: true,
+          titolo: true,
+          materia: true,
+          anno: true,
+          ordine: true,
+          argomentoId: true,
+          macroArgomentoId: true,
+        },
+      }
     }
   });
 

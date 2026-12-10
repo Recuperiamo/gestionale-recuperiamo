@@ -480,3 +480,16 @@ Esempi di file spostati:
 - `placeholder_report.txt` (archiviato)
 
 Aggiornare `elencocompleto.txt` e `LOG_OPERATIVO.md` contestualmente per completare la documentazione dell'operazione.
+
+## Aggiornamento struttura – Formulario PDP (2026-12-10)
+
+- `app/lezioni/[id]/page.tsx` — scheda Formulario dopo Teoria, con visualizzazione delle varianti e caricamento staff.
+- `app/components/clienti/ClientiForm.tsx` e `app/clienti/page.tsx` — controllo PDP nella gestione cliente.
+- `app/lib/formulari.ts` — selezione server-side dei formulari visibili.
+- `app/api/lezioni/` — persistenza e filtraggio dei formulari per ruolo/PDP.
+- `app/api/argomenti/route.ts` e `app/api/macro-argomenti/route.ts` — i cataloghi restituiscono solo metadati delle lezioni.
+- `app/api/attivita/route.ts` e `app/api/clienti/[id]/route.ts` — omissione del flag PDP dalle risposte studente.
+- `prisma/migrations/20261210031200_add_formulario_pdp/` — migration SQL e contesto.
+- `tests/formulari.test.js` — test PDP, accesso ai formulari e payload studente.
+
+Ultimo aggiornamento: 2026-12-10 03:30 UTC+2

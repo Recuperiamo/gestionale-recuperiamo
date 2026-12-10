@@ -82,6 +82,7 @@ model Client {
   partitaIva         String?               @unique
   note               String?
   tipo               ClientType            @default(REFERENTE)
+  pdp                Boolean               @default(false)
   referenteId        Int?
   materie            String[]              @default([])
   coloreTema         String?
@@ -482,6 +483,8 @@ model Lezione {
   macroArgomentoId     Int? // FK diretto a MacroArgomento (se senza livello 2)
   mappaHtml            String?
   teoriaHtml           String?
+  formularioStandardHtml       String?
+  formularioCompensativoHtml   String?
   eserciziHtml         String?
   strumentiHtml        String?
   strumentiScaricabile Boolean               @default(false)

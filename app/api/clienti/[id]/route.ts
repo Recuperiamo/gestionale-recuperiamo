@@ -24,7 +24,10 @@ export async function GET(req, ctx) {
     }
     const cliente = await prisma.client.findUnique({ where: { id } });
     if (!cliente) return new Response(JSON.stringify({ error: 'Cliente non trovato' }), { status: 404 });
-    return new Response(JSON.stringify(cliente), { status: 200 });
+    if (isStaff) return new Response(JSON.stringify(cliente), { status: 200 });
+    const clienteStudente = { ...cliente };
+    delete clienteStudente.pdp;
+    return new Response(JSON.stringify(clienteStudente), { status: 200 });
   } catch (err) {
     return new Response(JSON.stringify({ error: 'Errore: ' + err.message }), { status: 500 });
   }

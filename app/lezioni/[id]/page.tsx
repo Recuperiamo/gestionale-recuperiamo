@@ -480,6 +480,7 @@ function LezioneDetailPageInner() {
     const available = [];
     if (argomento.mappaHtml) available.push("mappa");
     if (argomento.teoriaHtml) available.push("teoria");
+    if (argomento.formularioStandardHtml || argomento.formularioCompensativoHtml) available.push("formulario");
     if (argomento.eserciziHtml) available.push("esercizi");
     if (argomento.strumentiHtml) available.push("strumenti");
     available.push("quiz");
@@ -514,7 +515,7 @@ function LezioneDetailPageInner() {
       if (!res.ok) throw new Error("Errore salvataggio");
       const updated = await res.json();
       setLezione(prev => ({ ...prev, ...updated }));
-      if (html) setTab(key.replace("Html", ""));
+      if (html) setTab(key.startsWith("formulario") ? "formulario" : key.replace("Html", ""));
     } catch (e) {
       alert(e.message);
     } finally {
@@ -620,13 +621,20 @@ function LezioneDetailPageInner() {
     </div>
   );
 
+  const formularioContenuti = [
+    { key: "standard", label: "Standard", html: argomento.formularioStandardHtml },
+    { key: "compensativo", label: "Compensativo", html: argomento.formularioCompensativoHtml },
+  ].filter(formulario => formulario.html);
   const allSezioni = [
     { key: "mappa",      htmlKey: "mappaHtml",      label: "Mappa concettuale" },
     { key: "teoria",     htmlKey: "teoriaHtml",     label: "Teoria" },
+    { key: "formulario", htmlKey: null,              label: "Formulario" },
     { key: "esercizi",   htmlKey: "eserciziHtml",   label: "Esercizi" },
     { key: "strumenti",  htmlKey: "strumentiHtml",  label: "Strumenti interattivi" },
   ];
-  const sezioniConContenuto = allSezioni.filter(s => argomento[s.htmlKey]);
+  const sezioniConContenuto = allSezioni.filter(s =>
+    s.key === "formulario" ? formularioContenuti.length > 0 : argomento[s.htmlKey]
+  );
   // Il tab "quiz" è sempre visibile (admin: editor; studente: player)
   const tuttiTab = [...sezioniConContenuto, { key: "quiz", htmlKey: null, label: "Mettiti alla prova" }];
   const htmlContent = { mappa: argomento.mappaHtml, teoria: argomento.teoriaHtml, esercizi: argomento.eserciziHtml, strumenti: argomento.strumentiHtml };
@@ -915,6 +923,8 @@ function LezioneDetailPageInner() {
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <UploadSection label="Mappa" htmlKey="mappaHtml" value={argomento.mappaHtml} onUploaded={handleUploaded} />
             <UploadSection label="Teoria" htmlKey="teoriaHtml" value={argomento.teoriaHtml} onUploaded={handleUploaded} />
+            <UploadSection label="Formulario standard" htmlKey="formularioStandardHtml" value={argomento.formularioStandardHtml} onUploaded={handleUploaded} />
+            <UploadSection label="Formulario compensativo" htmlKey="formularioCompensativoHtml" value={argomento.formularioCompensativoHtml} onUploaded={handleUploaded} />
             <UploadSection label="Esercizi" htmlKey="eserciziHtml" value={argomento.eserciziHtml} onUploaded={handleUploaded} />
             <UploadStrumenti value={argomento.strumentiHtml} scaricabile={argomento.strumentiScaricabile} onUploaded={handleUploaded} onToggleScaricabile={handleToggleScaricabile} />
           </div>
@@ -934,7 +944,20 @@ function LezioneDetailPageInner() {
                 {s.label}
               </button>
             ))}
-            {currentHtml && tab !== "quiz" && (
+            {tab === "formulario" && formularioContenuti.length > 0 && (
+              <div style={{ marginLeft: "auto", display: "flex", gap: 6, paddingRight: 8 }}>
+                {formularioContenuti.map(formulario => (
+                  <button
+                    key={formulario.key}
+                    onClick={() => downloadContenuto(formulario.html, argomento.titolo, `formulario-${formulario.key}`, false)}
+                    title={`Scarica formulario ${formulario.label.toLowerCase()}`}
+                    style={{ background: "#20489a", color: "#fff", border: "none", borderRadius: 6, padding: "4px 12px", fontSize: 12, cursor: "pointer", fontWeight: 600 }}>
+                    ⬇ {formulario.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {currentHtml && tab !== "quiz" && tab !== "formulario" && (
               <div style={{ marginLeft: "auto", display: "flex", gap: 6, paddingRight: 8 }}>
                 {(tab !== "strumenti" || isAdmin || argomento.strumentiScaricabile) && (
                   <button
@@ -968,6 +991,22 @@ function LezioneDetailPageInner() {
                   </div>
                 )}
                 <QuizListLezione lezioneId={Number(id)} isAdmin={isAdmin} navigation={quizNavigation} />
+              </div>
+            ) : tab === "formulario" && formularioContenuti.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 20, padding: 16 }}>
+                {formularioContenuti.map(formulario => (
+                  <section key={formulario.key} aria-labelledby={`formulario-${formulario.key}-titolo`}>
+                    <h2 id={`formulario-${formulario.key}-titolo`} style={{ margin: "0 0 10px", color: "#20489a", fontSize: 18 }}>
+                      Formulario {formulario.label.toLowerCase()}
+                    </h2>
+                    <iframe
+                      title={`Formulario ${formulario.label.toLowerCase()} – ${argomento.titolo}`}
+                      srcDoc={injectIframeNav(formulario.html)}
+                      style={{ width: "100%", height: iframeHeight, border: "1px solid #dbe4f1", display: "block", overflow: "hidden" }}
+                      sandbox="allow-scripts allow-same-origin allow-forms"
+                    />
+                  </section>
+                ))}
               </div>
             ) : currentHtml ? (
               <iframe key={tab} srcDoc={injectIframeNav(currentHtml)} style={{ width: "100%", height: iframeHeight, border: "none", display: "block", overflow: "hidden" }} sandbox="allow-scripts allow-same-origin allow-forms" />

@@ -15,7 +15,21 @@ Applicazione web per la gestione dei pacchetti ore, clienti e attività, svilupp
 - Storico modifiche pacchetti (changelog)
 - Dashboard, reportistica, filtri avanzati su attività e clienti
 - Esportazione storico attività (PDF/XLS)
+- Materiali didattici HTML per le lezioni, con formulari standard e compensativi
 - UI modulare, responsive, navigazione tra tutte le sezioni principali
+
+---
+
+## Materiali didattici e Formulario
+
+La pagina della lezione consente allo staff di caricare un formulario standard e
+uno compensativo. Il formulario standard è disponibile agli studenti assegnati
+alla lezione; quello compensativo è restituito dalle API e mostrato solo agli
+studenti con il flag **PDP** attivo nella scheda cliente. Il flag è gestibile
+dallo staff e non viene esposto nelle API profilo dello studente.
+
+La migrazione Prisma `20261210031200_add_formulario_pdp` aggiunge i campi al
+database e assegna `false` come valore iniziale ai profili esistenti.
 
 ---
 
@@ -102,7 +116,7 @@ npm test            # Test automatici
 ---
 
 ## Ultimo aggiornamento
-2025-08-25 23:01 UTC+2
+2026-12-10 03:30 UTC+2
 
 ---
 

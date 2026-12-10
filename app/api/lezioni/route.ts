@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '../auth/[...nextauth]/authOptions';
 import { PrismaClient } from '@prisma/client';
 import { lezioniAccessibiliWhere } from '../../lib/lezioniAccess';
+import { formulariVisibiliPerPdp } from '../../lib/formulari';
 
 const prisma = new PrismaClient();
 
@@ -49,6 +50,17 @@ export async function GET(req) {
     ],
   });
 
+  if (!isAdmin) {
+    const client = await prisma.client.findUnique({
+      where: { id: Number(clienteId) },
+      select: { pdp: true },
+    });
+    return NextResponse.json(lezioni.map(lezione => ({
+      ...lezione,
+      ...formulariVisibiliPerPdp(lezione, client?.pdp === true),
+    })));
+  }
+
   return NextResponse.json(lezioni);
 }
 
@@ -59,7 +71,10 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Non autorizzato' }, { status: 401 });
   }
 
-  const { titolo, materia, anno, argomentoId, macroArgomentoId, mappaHtml, teoriaHtml, eserciziHtml } = await req.json();
+  const {
+    titolo, materia, anno, argomentoId, macroArgomentoId,
+    mappaHtml, teoriaHtml, formularioStandardHtml, formularioCompensativoHtml, eserciziHtml
+  } = await req.json();
   if (!titolo?.trim()) return NextResponse.json({ error: 'Titolo obbligatorio' }, { status: 400 });
 
   const lezione = await prisma.lezione.create({
@@ -71,6 +86,8 @@ export async function POST(req) {
       macroArgomentoId: macroArgomentoId ? Number(macroArgomentoId) : null,
       mappaHtml: mappaHtml || null,
       teoriaHtml: teoriaHtml || null,
+      formularioStandardHtml: formularioStandardHtml || null,
+      formularioCompensativoHtml: formularioCompensativoHtml || null,
       eserciziHtml: eserciziHtml || null,
     }
   });

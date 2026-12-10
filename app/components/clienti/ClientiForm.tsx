@@ -21,9 +21,13 @@ export default function ClientiForm({ onAdd, form, setForm, editId, setEditId, l
       ...prev,
       [name]: value,
       ...(name === 'tipo' && value === 'REFERENTE'
-        ? { referenteId: '', materie: [] }
+        ? { referenteId: '', materie: [], pdp: false }
         : {})
     }));
+  };
+
+  const handlePdpChange = e => {
+    setForm(prev => ({ ...prev, pdp: e.target.checked }));
   };
 
   const handleMateriaToggle = (materia) => {
@@ -60,7 +64,8 @@ export default function ClientiForm({ onAdd, form, setForm, editId, setEditId, l
         referenteId: "",
         materie: [],
         coloreTema: "",
-        linkVideolezione: ""
+        linkVideolezione: "",
+        pdp: false
       });
     }
   };
@@ -79,7 +84,8 @@ export default function ClientiForm({ onAdd, form, setForm, editId, setEditId, l
       referenteId: "",
       materie: [],
       coloreTema: "",
-      linkVideolezione: ""
+      linkVideolezione: "",
+      pdp: false
     });
     setErrors([]);
     if (setAlert) setAlert({ type: "", message: "" });
@@ -162,6 +168,18 @@ export default function ClientiForm({ onAdd, form, setForm, editId, setEditId, l
             })}
           </div>
         </div>
+      )}
+      {form.tipo === 'STUDENTE' && (
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            name="pdp"
+            checked={form.pdp === true}
+            onChange={handlePdpChange}
+            disabled={loading}
+          />
+          <span className="font-bold">PDP</span>
+        </label>
       )}
       {form.tipo === 'STUDENTE' && (
         <>

@@ -159,7 +159,17 @@
 
 ---
 
-Ultimo aggiornamento: 2025-08-25 23:01 UTC+2
+## 16. Formulario e flag PDP
+
+- Il flag `Client.pdp` è gestito dallo staff e si applica al profilo studente.
+- Il formulario standard è disponibile agli studenti assegnati alla lezione; il formulario compensativo è visibile solo con PDP attivo.
+- Il controllo della visibilità va applicato lato server in ogni API che restituisce contenuti lezione. Le API catalogo possono restituire metadati delle lezioni, non i relativi HTML.
+- Il valore PDP non deve essere incluso nelle risposte API destinate allo studente.
+- Scenario di verifica: attivare/disattivare PDP su un profilo studente, controllare che il formulario compensativo compaia/scompaia nella lezione e che le risposte API studente non includano il flag; applicare la migration Prisma prima del deploy.
+
+---
+
+Ultimo aggiornamento: 2026-12-10 03:30 UTC+2
 # STANDARD OPERATIVO – Gestionale Pacchetti Ore
 
 > **IMPORTANTE:**  

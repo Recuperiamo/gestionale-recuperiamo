@@ -1,6 +1,36 @@
 # LOG OPERATIVO – GESTIONALE PACCHETTI ORE
 # LOG OPERATIVO
 
+## [2026-12-10 03:37 UTC+2] - Formulario HTML con regola PDP
+
+**Autore**: Copilot/Recuperiamo
+**Operazione**: Aggiunta della sezione Formulario alla pagina lezione, gestione PDP nella scheda studente e filtro server-side della variante compensativa.
+
+**Motivo/contesto**:
+- Gli studenti devono poter consultare un formulario standard; con PDP attivo devono vedere anche la variante compensativa.
+- La variante compensativa e il flag PDP non devono essere esposti da API non pertinenti o cataloghi didattici.
+
+**File coinvolti**:
+- `prisma/schema.prisma` e `prisma/migrations/20261210031200_add_formulario_pdp/` — flag PDP, campi HTML e migration.
+- `app/clienti/page.tsx`, `app/components/clienti/ClientiForm.tsx`, `app/api/clienti/` — modifica e persistenza del flag.
+- `app/lezioni/[id]/page.tsx`, `app/api/lezioni/`, `app/lib/formulari.ts` — caricamento, visualizzazione e gate PDP.
+- `app/api/argomenti/route.ts`, `app/api/macro-argomenti/route.ts` — cataloghi limitati ai metadati delle lezioni.
+- `app/api/attivita/route.ts` — rimozione PDP dai payload attività dello studente.
+- `tests/formulari.test.js`, `.gitignore`, `README.md`, `STANDARD_OPERATIVO.md`, `MAPPA_STRUTTURA_PROGETTO.md`, `elencocompleto.txt`.
+
+**Scenario Test**:
+1. `npx prisma validate --schema prisma/schema.prisma` — OK.
+2. `npx prisma generate --schema prisma/schema.prisma` — OK.
+3. `npx jest tests/formulari.test.js --runInBand` — 11 test superati.
+4. `npx tsc --noEmit --incremental false` — OK.
+5. `git diff --check` — OK.
+6. `npm run migrate` — bloccato alla prima migration pendente `20260701000000_add_quiz_system` (PostgreSQL `42P07`, tabella `Quiz` già esistente); la migration PDP non è stata applicata.
+7. La verifica visiva della pagina resta da eseguire manualmente dall’utente.
+
+**Problemi riscontrati**: inizialmente il test del componente JSX richiedeva l’opzione JSX nel transpiler del test; corretta e verificata. Il database locale ha una cronologia/schema Prisma disallineati; non è stato eseguito reset né `migrate resolve`, e la registrazione fallita resta da riconciliare.
+
+---
+
 ## [2026-03-20] - Lavagna V2: mobile, touch e workflow CI
 
 **Autore**: Recuperiamo

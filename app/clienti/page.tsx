@@ -131,7 +131,7 @@ const actionBtn = (color) => ({
 const EMPTY_FORM = {
   nome: '', cognome: '', email: '', telefono: '', indirizzo: '',
   cf: '', piva: '', note: '', tipo: 'REFERENTE',
-  referenteId: '', materie: [], coloreTema: '', linkVideolezione: ''
+  referenteId: '', materie: [], coloreTema: '', linkVideolezione: '', pdp: false
 };
 
 export default function ClientiPage() {
@@ -177,6 +177,7 @@ export default function ClientiPage() {
       materie: tipo === 'STUDENTE' ? (formData.materie || []) : [],
       coloreTema: tipo === 'STUDENTE' ? (formData.coloreTema || null) : null,
       linkVideolezione: tipo === 'STUDENTE' ? (formData.linkVideolezione || null) : null,
+      pdp: tipo === 'STUDENTE' && formData.pdp === true,
     };
   };
 
@@ -213,6 +214,7 @@ export default function ClientiPage() {
       materie: Array.isArray(cliente.materie) ? cliente.materie : [],
       coloreTema: cliente.coloreTema || '',
       linkVideolezione: cliente.linkVideolezione || '',
+      pdp: cliente.pdp === true,
     });
     setEditId(cliente.id);
     setAlert({ message: '', type: 'error' });
